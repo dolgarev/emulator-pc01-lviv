@@ -3,8 +3,8 @@
 // `createCore` builds the same machine `ComputerProfileBuilder.buildStandard()` wires in the
 // browser shell, minus the DOM / audio-sink / tape / dump layers, and returns the wired
 // components as a plain object. The core is the stable contract for scripts and dev tools
-// (the MCP server in `scripts/mcp-server.mjs`, the game patcher, `melody-audio.mjs`): load a
-// snapshot, run N cycles, read/write memory and ports, press keys, draw a frame.
+// (the game patcher, `melody-audio.mjs`, external tooling): load a snapshot, run N cycles,
+// read/write memory and ports, press keys, draw a frame.
 //
 //   import { createCore } from './src/core.js';
 //   const core = createCore('standard', { wait_states: true, frame: '48.83hz' });

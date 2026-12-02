@@ -139,8 +139,7 @@ export default defineConfig({
 "test:watch": "vitest",
 "check": "node scripts/browser-check.mjs",
 "audio:response": "node scripts/audio-response.mjs",
-"audio:melody": "node scripts/melody-audio.mjs",
-"mcp": "node scripts/mcp-server.mjs"
+"audio:melody": "node scripts/melody-audio.mjs"
 ```
 
 `format:check` is the same Prettier in `--check` mode over the sources, `scripts/`, the workflow
@@ -1550,7 +1549,7 @@ links in `index.html` were replaced by a single `/assets/css/base.css`, and `pub
 removed (the README's third-party asset entry went with it). Rendering is unchanged; the credit for the
 original CSS is kept in the `base.css` header comment.
 
-#### P3.17 Headless core as a public API + MCP server for dev tooling — ✅ done
+#### P3.17 Headless core as a public API for dev tooling — ✅ done
 
 The game work drove the emulator entirely headlessly, but through `test/helpers.js`: a test
 harness rather than a stable API, importable only from inside the repository. External dev
@@ -1567,23 +1566,24 @@ test-friendly approximation: `wait_states: false` (no contention) and `frame: '5
 `{ wait_states: true, frame: '48.83hz' }` — the video/RAM contention (P2.11) plus the frame
 the video circuit actually produces (P2.20) — and either knob can be set on its own.
 
-A Model Context Protocol server (`scripts/mcp-server.mjs`, `npm run mcp`) layers a thin
-JSON-RPC adapter over that API using `@modelcontextprotocol/sdk` over stdio, so an MCP
-client (Claude Desktop, Claude Code, Cursor, a VS Code agent) can drive the machine: load a
-snapshot, run cycles, read/write memory and I/O ports, press keys, capture a frame as PNG
-and reset. The tool set is `load_snapshot`, `run_cycles`, `read_memory`, `write_memory`,
-`read_port`, `write_port`, `key_press`, `key_tap`, `screenshot`, `dump_state`, `reset`.
+The MCP server that shipped with this item (a thin JSON-RPC adapter over the same API,
+`scripts/mcp-server.mjs`, `npm run mcp`, built on `@modelcontextprotocol/sdk`) is **not part
+of the base version**: it is parked on the `feature/mcp-server` branch together with its
+dependency, which was the project's only runtime one. The branch also carries the README
+section and the `scripts/README.md` rows that describe it. The headless API it drives stays
+here, so the branch only drifts when `createCore` or the component methods change; the
+server was smoke-tested over stdio (`initialize` → `tools/list` → `tools/call`) before the
+move.
 
 A Unix-socket API was considered and deferred: for Node tooling the in-process library is
 strictly more convenient than IPC, and a future language-agnostic or long-lived interface
-is better served by exposing the same MCP server over Streamable HTTP than by inventing a
+is better served by exposing that MCP server over Streamable HTTP than by inventing a
 bespoke socket protocol. Watching the live browser instance is a separate concern that
 belongs to the Chrome DevTools Protocol, not a socket.
 
 **Tests.** `test/core.test.js` covers the public API surface and its timing knobs
 (defaults, `wait_states`, `frame`), `boot()` and `load()`; the full suite
-passes through the `test/helpers.js` re-export unchanged. The MCP server was smoke-tested
-against the SDK over stdio (`initialize` → `tools/list` → `tools/call`).
+passes through the `test/helpers.js` re-export unchanged.
 
 #### P3.18 Snapshot restore desynchronizes the beeper and leaves old audio playing — ✅ done
 

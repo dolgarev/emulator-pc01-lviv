@@ -134,7 +134,7 @@ export class Memory {
     page.write(addr, w8);
   }
 
-  // Debugger access (P3.17): the MCP server reads memory without charging the wait states
+  // Debugger access (P3.17): a debugger reads memory without charging the wait states
   // a real CPU access would cost, so an inspection leaves the clock and the contention
   // arbiter exactly where they were (CODE_REVIEW.md B5). `read`/`write` above are the CPU's
   // path; `peek`/`poke` are the debugger's.
