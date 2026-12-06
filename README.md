@@ -164,7 +164,8 @@ src/
   computerProfileBuilder.js     dependency-injection builder
   clock.js                      shared CPU cycle counter
   contention.js                 video/RAM wait states (P2.11)
-  i8080.js                      Intel 8080 CPU core
+  i8080.js                      PC-01 wrapper around the Intel 8080 core
+  vendor/i8080-js.js            vendored upstream Intel 8080 core (unmodified)
   memory.js, io.js              memory paging and I/O ports
   rom.js, dump.js               ROM images and bundled dumps
   storage.js, traps.js,         snapshots, BLOAD/CLOAD traps and the
@@ -235,8 +236,11 @@ This program is distributed in the hope that it will be useful, but **without an
 even the implied warranty of merchantability or fitness for a particular purpose. See the GNU General
 Public License for more details.
 
-`src/i8080.js` is a modified port of Alexander Demin's i8080-js (see Credits) and keeps its own
-copyright notice; the changes to it are tracked in the repository history.
+`src/vendor/i8080-js.js` is the upstream Intel 8080 core by Alexander Demin (see Credits), kept
+unmodified apart from a provenance header and the ESM export. It is pinned to upstream commit
+`fa9ea107` and keeps its own copyright and GPL-2.0-or-later notice. `src/i8080.js` is the PC-01
+wrapper around it: dependency injection, the trap-aware opcode fetch, shared-clock accounting, the
+halted/idle states and the snapshot host API.
 
 ## Links
 
