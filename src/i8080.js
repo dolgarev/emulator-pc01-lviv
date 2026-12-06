@@ -529,7 +529,6 @@ export function I8080(config, memory, io, traps, clock) {
       case 0x22 /* shld addr */:
         cpu_cycles = 16;
         w16 = this.next_pc_word();
-        this.memory_read_word(w16); // Trigger read for completeness if needed? No, shld writes.
         this.memory_write_byte(w16, this.l());
         this.memory_write_byte(w16 + 1, this.h());
         break;

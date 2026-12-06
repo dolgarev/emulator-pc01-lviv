@@ -1,7 +1,7 @@
 # Emulator PC-01 Lviv — Review, Roadmap and Backlog
 
 > Date: 2026-09-26
-> Last updated: 2026-11-17
+> Last updated: 2026-12-06
 > Branch: `dev-spa-version`
 > Scope: all modules in `src/`, `index.html`, project documentation
 > This document consolidates the former `CODE_REVIEW.md`, `IMPROVEMENTS.md` and
@@ -1172,6 +1172,14 @@ so the speaker keeps following port C.
 
 **Covered by** `test/contention.test.js` (a BSR control-word write charges exactly one
 I/O cycle and still flips the port C bit).
+
+#### P2.26 SHLD performed a stray memory read — ✅ done
+
+`case 0x22` in `execute()` called `memory_read_word(w16)` before storing L and H, although
+SHLD only writes the 16-bit value to the target address. The read result was discarded, but
+on RAM pages its two accesses advanced the wait-state pattern (P2.11), shifting the
+contention and therefore the frame and audio timing. The stray call is removed; the stored
+bytes were already correct.
 
 ### P3 — Polish, features and rendering ideas
 
