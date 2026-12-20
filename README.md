@@ -20,18 +20,12 @@ The project began in 2014 as the author's first step into the world of Open Sour
 ## Features
 
 - Intel 8080 (КР580ВМ80А) CPU core
-- Video/RAM wait states: `cpu.wait_states` in `src/settings.js` (on by default) makes every RAM
-  access pay the cycles the video circuit took, so code in RAM runs at the effective speed of the
-  real machine while ROM code keeps the nominal 2.2 MHz (see [P2.11](CODE_REVIEW.md)).
-  `cpu.speed_factor` is the crude alternative — one uniform multiplier, `1.0` by default, which
-  also lowers the pitch of every tone
 - Paged memory (maps: 80, 144, 256 KiB) with RAM / ROM / VRAM
 - i8255A programmable peripheral interface (I/O ports, partial address decoding)
 - Video output to `<canvas>` (256×256, color and grayscale modes, switchable palettes), plus the
-  512×256 mode and the screen blanking of the PK-02 upgrade (see [P2.13](CODE_REVIEW.md))
+  512×256 mode and the screen blanking of the PK-02 upgrade
 - Sound via the Web Audio API: the beeper as a raw 1-bit square wave, with an optional model of the
-  built-in ЗП-1 piezo emitter (`beeper.speaker_model` in `src/settings.js`, see
-  [P3.11](CODE_REVIEW.md))
+  built-in ЗП-1 piezo emitter
 - Keyboard input, drag & drop, and file loading
 - Snapshot save / load
 
@@ -50,16 +44,6 @@ Production build:
 npm run build     # outputs a static site to dist/
 npm run preview   # preview the production build locally
 ```
-
-Other scripts:
-
-| Script | Description |
-| --- | --- |
-| `npm run lint` | Lint the sources with ESLint |
-| `npm run format` | Format the sources with Prettier |
-| `npm run format:check` | Check the formatting without writing files (part of the CI job) |
-| `npm test` | Run the unit tests (Vitest, headless) |
-| `npm run check` | Build, serve `dist/` and boot it in headless Chrome (needs Chrome) |
 
 ## Controls
 
@@ -132,85 +116,25 @@ The **Machine** selector chooses the computer to emulate:
   difference from `standard`.
 - **PC-01 with upgrades** (`standard_extended`) — the serial machine with the PK-02 add-on board,
   whose latch on port `0xF0` carries the 512×256 video mode, the screen blanking and the extended
-  RAM banks (see [P2.13](CODE_REVIEW.md) and [P2.14](CODE_REVIEW.md)).
+  RAM banks.
 
 Switching rebuilds the emulator from scratch and boots the chosen model into its ROM: the attached
 dump is not replayed, because a dump names the machine it was taken from. The bundled dumps were
 saved on the serial machine.
 
-## Video frame
+## Development
 
-The emulated video frame is **20 ms (50 Hz)** by default — the approximation the emulator used
-before [P2.20](CODE_REVIEW.md), in which the machine runs 2.4 % fast and its tones are 1.8 %
-sharp. `cpu.frame` in `src/settings.js` also takes `'48.83hz'`, the **20.48 ms** frame the video
-circuit makes: 409600 ticks of the 20 MHz oscillator, 45056 CPU cycles at the documented 2.2 MHz.
-The faithful frame is not the default because it slows the timing of every program by 2.4 %, drops
-its pitch by 1.8 % and makes some of them click audibly ([P2.20](CODE_REVIEW.md) records the open
-question). Neither frame is exposed in the interface.
-
-Because the length of the frame belongs to the running profile rather than to the machine, it can
-be switched while the emulator runs (`Config.set_frame()`), so the two can be compared by ear
-without a restart.
-
-## Project structure
-
-```
-src/
-  main.js                       entry point
-  core.js                       headless public API (createCore, boot, load)
-  emulator.js                   top-level wiring
-  computer.js                   machine lifecycle
-  computerProfile.js            main loop, snapshots, UI coordination
-  computerProfileBuilder.js     dependency-injection builder
-  clock.js                      shared CPU cycle counter
-  contention.js                 video/RAM wait states (P2.11)
-  i8080.js                      Intel 8080 CPU core
-  memory.js, io.js              memory paging and I/O ports
-  rom.js, dump.js               ROM images and bundled dumps
-  storage.js, traps.js,         snapshots, BLOAD/CLOAD traps and the
-  tapeEntry.js                  entry state a trap starts from
-  screen.js, viewport.js        pixel buffer and the canvas view
-  beeper.js, audioSink.js       the 1-bit emitter and the Web Audio output
-  keyboard.js,                  the PC-01 key matrix and its
-  keyboardBinding.js            DOM binding
-  uiBinding.js                  the toolbar controls
-  ticker.js                     frame timer over requestAnimationFrame
-  tape.js, dnd.js               file loading
-  config.js, settings.js        configuration
-  domResolver.js, notify.js     DOM lookup and the notification bar
-  utils/                        assertions, file formats, screenshots
-public/data/                    ROM and dump binaries (.bin)
+```bash
+npm test          # unit tests (Vitest, headless)
+npm run lint      # ESLint
+npm run build     # production bundle
 ```
 
-## Automation tools (headless core)
-
-The emulator core is DOM-free and can run headlessly in Node, which is how the bundled
-scripts and external dev tooling drive it. The public entry point is
-[`src/core.js`](src/core.js):
-
-```js
-import { createCore } from './src/core.js';
-
-// the hardware-faithful machine: video/RAM contention (P2.11) + the 48.83 Hz frame (P2.20)
-const core = createCore('standard', { wait_states: true, frame: '48.83hz' });
-core.storage.set_snapshot(new DataView(snapshotBytes));
-core.io.keyboard.press('Enter', true);
-core.cpu.run(2_500_000);
-const value = core.memory.read(0xaf10);
-```
-
-`createCore(profile, { wait_states, frame })` builds the same machine the browser shell
-wires, minus the DOM/audio/tape layers. The two knobs are independent and both default to
-the test-friendly approximation: `wait_states: false` (no contention) and `frame: '50hz'`
-(20 ms). Set `wait_states: true` for the video/RAM contention (P2.11) and
-`frame: '48.83hz'` for the frame the video circuit actually produces (P2.20); together they
-give the hardware-faithful machine. The returned components (`cpu`, `memory`, `io`,
-`keyboard`, `screen`, ...) are documented in the file.
-
-## Documentation and development notes
-
-- PC-01 Lviv documentation (computer itself): <https://github.com/codepainters/lvov>
-- [`CODE_REVIEW.md`](CODE_REVIEW.md) — project review, roadmap and improvement backlog
+- [`ARCHITECTURE.md`](ARCHITECTURE.md) — module map, machine lifecycle, timing, audio pipeline and
+  the headless core API.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — commands, testing, CI and commit conventions.
+- [`CODE_REVIEW.md`](CODE_REVIEW.md) — roadmap, backlog and the rationale behind past decisions.
+- [`scripts/README.md`](scripts/README.md) — measurement and verification tools.
 
 ## Credits
 

@@ -1,7 +1,7 @@
 # Emulator PC-01 Lviv — Review, Roadmap and Backlog
 
 > Date: 2026-09-26
-> Last updated: 2026-12-06
+> Last updated: 2026-12-20
 > Branch: `dev-spa-version`
 > Scope: all modules in `src/`, `index.html`, project documentation
 > This document consolidates the former `CODE_REVIEW.md`, `IMPROVEMENTS.md` and
@@ -79,12 +79,13 @@ Migration option comparison:
 - ✅ Game loop rebuilt: a single `requestAnimationFrame` with a fixed timestep, at the real PC-01
   clock speed
 - ✅ DOM-free core + headless test suite (Vitest, `npm test`)
-- ⏳ `ARCHITECTURE.md` and JSDoc types (P3.4)
+- ✅ `ARCHITECTURE.md` and `CONTRIBUTING.md` (P3.4)
+- ⏳ JSDoc types for the public interfaces and README screenshots (P3.4)
 - ⏳ Web Worker for the CPU (P2.5)
 
 **Next steps:**
 1. Start Phase 2: add PWA support (P3.6) — the last migration phase
-2. Phase 3 leftovers: `ARCHITECTURE.md` and the JSDoc types (P3.4)
+2. Phase 3 leftovers: JSDoc types and README screenshots (P3.4)
 3. Opportunistically: `i8080.js` modernization (P1.2), Web Worker (P2.5), rendering (P3.7 / P3.8)
 4. Emulation fidelity, from the real-hardware measurements of the forum thread: the frame
    length (P2.20, `settings.cpu.frame` — `50hz` by default, the faithful `48.83hz` through the
@@ -558,9 +559,10 @@ snapshot and an unknown type). Verified in headless Chrome with `npm run check`.
 
 #### P3.4 Typing and documentation — ⏳
 
-Add JSDoc/TypeScript types at least for public interfaces (`Settings`, `Memory`, `I8080`). The
-README was rewritten for v2.0 (installation, controls, file formats, architecture, credits, license);
-an `ARCHITECTURE.md` is still missing. Adding screenshots to the README is also pending.
+`ARCHITECTURE.md` now documents the module map, the machine lifecycle, the timing model, the
+audio pipeline and the headless core API; `CONTRIBUTING.md` collects the commands, testing, CI
+and commit conventions, and the README keeps only the user-facing material. Still pending: JSDoc
+types for the public interfaces (`Settings`, `Memory`, `I8080`) and screenshots in the README.
 
 #### P3.6 PWA support — ⏳
 
@@ -659,12 +661,13 @@ is a "check against the dump first" item, not a change to make.
    Manifest, caching of `data/*.bin`.
 2. **Extend the test suite** — an 8080 Exerciser ROM as a CPU oracle, snapshot fixtures; the `io.js`
    test now exists (`test/io.test.js`).
-3. **Write `ARCHITECTURE.md`** (P3.4) — the module split (DOM-free core vs. browser shell) is now
-   stable enough to document.
+3. **Add the JSDoc types** (P3.4) — `ARCHITECTURE.md` and `CONTRIBUTING.md` now exist, but the
+   public interfaces (`Settings`, `Memory`, `I8080`) are still untyped and the README still lacks
+   screenshots.
 4. Work on the structural leftovers when the code is touched anyway: `i8080.js` modernization (P1.2),
    Web Worker (P2.5), dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
 
-Only **P1.2, P2.5, P3.4, P3.6, P3.7 and P3.14-P3.15** are open tasks.
+Only **P1.2, P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14-P3.15** are open tasks.
 Everything else in the backlog is either done (see [Completed](#completed)) or a candidate
 list (P3.8, P3.9).
 
