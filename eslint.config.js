@@ -40,6 +40,6 @@ export default [
     },
   },
   {
-    ignores: ['dist/**', 'node_modules/**', 'public/**'],
+    ignores: ['dist/**', 'node_modules/**', 'public/**', 'src/vendor/**'],
   },
 ];

@@ -1,7 +1,7 @@
 # Emulator PC-01 Lviv — Review, Roadmap and Backlog
 
 > Date: 2026-09-26
-> Last updated: 2026-12-20
+> Last updated: 2026-12-22
 > Branch: `dev-spa-version`
 > Scope: all modules in `src/`, `index.html`, project documentation
 > This document consolidates the former `CODE_REVIEW.md`, `IMPROVEMENTS.md` and
@@ -86,7 +86,7 @@ Migration option comparison:
 **Next steps:**
 1. Start Phase 2: add PWA support (P3.6) — the last migration phase
 2. Phase 3 leftovers: JSDoc types and README screenshots (P3.4)
-3. Opportunistically: `i8080.js` modernization (P1.2), Web Worker (P2.5), rendering (P3.7 / P3.8)
+3. Opportunistically: Web Worker (P2.5), rendering (P3.7 / P3.8)
 4. Emulation fidelity, from the real-hardware measurements of the forum thread: the frame
    length (P2.20, `settings.cpu.frame` — `50hz` by default, the faithful `48.83hz` through the
    setting or `Config.set_frame()`), the write contention (P2.18), the reset ROM mapping
@@ -237,7 +237,8 @@ export default defineConfig({
 
 **3.3. Code modernization**
 - ✅ ES modules
-- ⏳ ES6+ classes — `i8080.js` is the last module on `prototype` (P1.2)
+- ✅ `i8080.js` opcode monolith extracted into a vendored upstream core plus a small wrapper
+  (P1.2); converting the wrapper itself to a class is optional
 - ✅ `evt.which` → `evt.keyCode` → `evt.code` (P3.1)
 - ✅ `webkitImageSmoothingEnabled` → `imageSmoothingEnabled`
 - ✅ Typos (`standart`, `Unknownn`)
@@ -259,19 +260,24 @@ Priority legend: **P0** critical, **P1** high maintainability impact, **P2** str
 
 ### P1 — Highest maintainability impact
 
-#### P1.2 `i8080.js` is an ES3-style monolith (1174 lines) — ⏳
+#### P1.2 `i8080.js` is an ES3-style monolith (1174 lines) — ✅ done
 
-The only file still written as `function I8080` + `prototype`. It mixes responsibilities: register
-accessors (dozens of `get_b`/`set_b`/`get_af`/…), flag handling, lookup tables (`parity_table`,
-`half_carry_table`), opcode fetch, and a ~900-line `switch` in `execute()`. Related legacy style:
-`store_flags()` has redundant `else` branches (reviewed in P3.2); `var` declarations were re-scoped
-to `let`/`const` with `{}` blocks inside `case`.
+Resolved by extraction rather than by rewriting the opcode switch. The Intel 8080 implementation is
+now vendored unchanged in `src/vendor/i8080-js.js` (pinned upstream commit `fa9ea107`, a provenance
+header and one appended ESM export), and `src/i8080.js` is a small PC-01 wrapper: dependency
+injection, the trap-aware opcode fetch, shared-clock accounting, the halted/idle states, snapshots
+and the host API. The vendored file is excluded from Prettier/ESLint so it can be replaced from
+upstream.
 
-**Suggested fix (incremental, without losing speed):**
-1. Convert to `class I8080`; move lookup tables to `static` fields or a separate module.
-2. Extract flag operations into a `Flags` helper.
-3. Extract the opcode dispatcher into a separate `opcodes.js` module (or table-driven form) so the
-   core becomes testable per-opcode.
+The wrapper overwrites the upstream own methods (`memory_read_byte`, `instruction`, `jump`, …)
+instead of deleting them: deleting properties puts the hot CPU object into V8 dictionary mode and
+made instruction dispatch an order of magnitude slower. The wrapper can still be converted to a
+class later, but the 1174-line opcode monolith is gone.
+
+A headless comparison of the old core and the wrapper over all 256 opcodes found identical
+registers, flags, PC/SP/IFF, cycles, memory and I/O access counts. Performance is on par or better
+for NOP/INR; branch-heavy loops are about 1.5x slower because the upstream conditional opcodes
+allocate a flags array. At PC-01 clock speeds this is not material.
 
 ### P2 — Structural improvements
 
@@ -327,8 +333,8 @@ wait from the repeating 7-step pattern 2, 2, 2, 3, 2, 2, 3 (2 2/7 on average), a
 advance the shared `Clock`, so a frame still holds 44800 ticks and the beeper sees the real timeline,
 and they are added to the cycle count of the instruction that caused them, so the frame budget buys
 less work.
-`I8080.run()` counts the cycles of its instructions locally and that core is an upstream port which stays
-untouched, so the second half lives in `Contention.attach(cpu)` - a wrapper around `cpu.instruction()`
+`I8080.run()` counts the cycles of its instructions locally and the CPU wrapper keeps that contract,
+so the second half lives in `Contention.attach(cpu)` - a wrapper around `cpu.instruction()`
 that adds the waits incurred inside the call. `Memory` charges on contended pages only (`is_rom`), which
 is what makes the model selective: ROM code keeps the nominal speed.
 
@@ -664,10 +670,10 @@ is a "check against the dump first" item, not a change to make.
 3. **Add the JSDoc types** (P3.4) — `ARCHITECTURE.md` and `CONTRIBUTING.md` now exist, but the
    public interfaces (`Settings`, `Memory`, `I8080`) are still untyped and the README still lacks
    screenshots.
-4. Work on the structural leftovers when the code is touched anyway: `i8080.js` modernization (P1.2),
-   Web Worker (P2.5), dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
+4. Work on the structural leftovers when the code is touched anyway: Web Worker (P2.5),
+   dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
 
-Only **P1.2, P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14-P3.15** are open tasks.
+Only **P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14-P3.15** are open tasks.
 Everything else in the backlog is either done (see [Completed](#completed)) or a candidate
 list (P3.8, P3.9).
 
@@ -1211,7 +1217,7 @@ Removed:
 Kept on purpose:
 - `IO.interrupt()` — a documented no-op hook called by the CPU.
 - `MemPage.is_readable` — symmetry with `is_writable`.
-- `i8080.js` `store_flags()` — reviewed and left as-is. Its `else f &= ~F_*` branches are reachable
+- `src/vendor/i8080-js.js` `store_flags()` — reviewed and left as-is. Its `else f &= ~F_*` branches are reachable
   (they run when a flag is false) but redundant, because `f` starts at 0 and each flag owns a
   distinct bit that only its own branch writes. The construct is inherited verbatim from the
   upstream core (begoon/i8080-js), so it is kept for fidelity. Verified over all 256 flag values:
@@ -1234,7 +1240,7 @@ Kept on purpose:
 The item described the v1 `for` loop that kept fetching while the opcode equalled
 `I8080.UNDEF_OPTCODE` (`0x100`). That loop was replaced by an `if` in `e166909` ("Refactor i8080
 Traps to use Map"); `17da445` later renamed the constant to a module-level `UNDEF_OPTCODE` and added
-the `Number.isInteger()` guard. The current `get_optcode()` (`src/i8080.js:207`) contains no loop at
+the `Number.isInteger()` guard. The current `get_optcode()` (`src/i8080.js:111`) contains no loop at
 all, so the risk described by this item no longer exists.
 
 The sentinel contract is now pinned by tests (`test/i8080.test.js`, "opcode fetch and traps"):
@@ -1247,14 +1253,14 @@ The sentinel contract is now pinned by tests (`test/i8080.test.js`, "opcode fetc
   `0x100` is unreachable — and `execute()` would throw on an unknown opcode anyway (`default:`);
 - a real profile trap (`0xe55e`, CLOAD) sets `pc` and lets the fetch continue from the jump target.
 
-Where `0x100` is used: `src/i8080.js:44` (definition), `:208` (initial sentinel), `:220` (the only
-comparison), `:1173` (`getUndefOptcode()`), and the three trap handlers that return it
+Where `0x100` is used: `src/i8080.js:26` (definition), `:112` (initial sentinel), `:124` (the only
+comparison), `:253` (`getUndefOptcode()`), and the three trap handlers that return it
 (`src/traps.js:40`, `:80`, `:86`).
 
 Still open nearby (not part of this item): `gosub()` runs `do { … } while (this.pc !== ret_pc)` with
 no iteration limit, so a subroutine that never returns would freeze the UI thread. It is called from
-the tape traps (`src/traps.js`), and `i8080.js` is the upstream CPU core, so it needs a separate
-decision.
+the tape traps (`src/traps.js`), and `src/vendor/i8080-js.js` is the upstream CPU core, so it needs a
+separate decision.
 
 #### P3.10 Beeper and audio output fixes — ✅ done
 

@@ -78,8 +78,9 @@ finished items are moved to the *Completed* section at the bottom.
 - **Tunables** live in `src/settings.js` (`DEFAULT_SETTINGS`), documented together with the
   `CODE_REVIEW.md` item they come from.
 - **CPU speed model:** use `cpu.wait_states` or `cpu.speed_factor`, not both.
-- **`src/i8080.js` is a modified upstream port** (begoon/i8080-js): treat it as third-party, touch
-  it only when a task explicitly asks, and keep its behaviour byte-exact.
+- **The Intel 8080 core is third-party:** `src/vendor/i8080-js.js` is upstream begoon/i8080-js kept
+  unmodified apart from a provenance header and the ESM export; replace it from upstream rather than
+  editing it. `src/i8080.js` is the PC-01 wrapper around it — keep its behaviour byte-exact.
 - **`AudioContext` needs a user gesture**; do not assume sound plays before interaction.
 - **ROM/dump loading is async and order-sensitive**; a loading screen guards initialization.
 - The 256×256 framebuffer has non-square pixels; `screen.aspect_ratio: '4:3'` is the faithful

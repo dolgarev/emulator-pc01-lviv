@@ -24,8 +24,7 @@ import { assertInstance } from './utils/assert.js';
  * the beeper sees the real timeline and a frame still holds 44800 ticks) and they are
  * added to the cycle count of the instruction that caused them (so the frame budget buys
  * less work). The second half lives in attach(), because the frame loop of the CPU core
- * counts only what its instructions report - the core itself is an upstream port and stays
- * untouched.
+ * counts only what its instruction layer reports; the wrapper keeps that contract.
  */
 const READ_PATTERN = [2, 2, 2, 3, 2, 2, 3];
 // A RAM write costs 3/4 of a cycle on top of the pattern (P2.18). Fractional cycles would

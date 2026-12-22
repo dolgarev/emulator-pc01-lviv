@@ -1,0 +1,2 @@
+# Third-party sources are kept exactly as upstream ships them.
+src/vendor/

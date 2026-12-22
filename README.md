@@ -159,8 +159,11 @@ This program is distributed in the hope that it will be useful, but **without an
 even the implied warranty of merchantability or fitness for a particular purpose. See the GNU General
 Public License for more details.
 
-`src/i8080.js` is a modified port of Alexander Demin's i8080-js (see Credits) and keeps its own
-copyright notice; the changes to it are tracked in the repository history.
+`src/vendor/i8080-js.js` is the upstream Intel 8080 core by Alexander Demin (see Credits), kept
+unmodified apart from a provenance header and the ESM export. It is pinned to upstream commit
+`fa9ea107` and keeps its own copyright and GPL-2.0-or-later notice. `src/i8080.js` is the PC-01
+wrapper around it: dependency injection, the trap-aware opcode fetch, shared-clock accounting, the
+halted/idle states and the snapshot host API.
 
 ## Links
 

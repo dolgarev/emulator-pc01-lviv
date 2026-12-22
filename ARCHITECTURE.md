@@ -28,13 +28,15 @@ paint, `AudioContext`) is checked by the scripts in `scripts/`, not by unit test
 index.html                    single page: canvas + UI controls
 src/
   main.js                     entry point
+  core.js                     public headless API (createCore, boot, load)
   emulator.js                 top-level wiring
   computer.js                 machine lifecycle
   computerProfile.js          main loop, snapshots, UI coordination
   computerProfileBuilder.js   dependency-injection builder
   config.js settings.js       configuration; settings.js holds the tunables
   clock.js                    shared CPU cycle counter
-  i8080.js                    Intel 8080 CPU core
+  i8080.js                    PC-01 wrapper around the Intel 8080 core
+  vendor/i8080-js.js          vendored upstream Intel 8080 core (unmodified)
   memory.js io.js             memory paging and I/O ports
   contention.js               video/RAM wait states
   rom.js dump.js              ROM images and bundled dumps
@@ -172,6 +174,10 @@ layers a named hardware profile on top.
 
 ## Third-party code
 
-`src/i8080.js` is a modified port of Alexander Demin's i8080-js Intel 8080 model (see Credits in
-`README.md`). It keeps its own copyright and GPL notice; the changes to it are tracked in the
-repository history. Treat it as third-party: keep its behaviour byte-exact.
+`src/vendor/i8080-js.js` is Alexander Demin's i8080-js Intel 8080 model (begoon/i8080-js, pinned at
+upstream commit `fa9ea107`, see Credits in `README.md`), kept unmodified apart from a provenance
+header and the appended ESM export; it keeps its own copyright and GPL notice. `src/i8080.js` is the
+PC-01 wrapper around it: dependency injection, the trap-aware opcode fetch, shared-clock
+accounting, the halted/idle states and the snapshot host API. Treat the vendored core as
+third-party: replace it from upstream rather than editing it, and keep the wrapper's behaviour
+byte-exact.
