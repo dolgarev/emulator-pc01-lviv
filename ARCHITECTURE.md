@@ -175,7 +175,7 @@ layers a named hardware profile on top.
 ## Third-party code
 
 `src/vendor/i8080-js.js` is Alexander Demin's i8080-js Intel 8080 model (begoon/i8080-js, pinned at
-upstream commit `fa9ea107`, see Credits in `README.md`), kept unmodified apart from a provenance
+upstream commit `3871483`, see Credits in `README.md`), kept unmodified apart from a provenance
 header and the appended ESM export; it keeps its own copyright and GPL notice. `src/i8080.js` is the
 PC-01 wrapper around it: dependency injection, the trap-aware opcode fetch, shared-clock
 accounting, the halted/idle states and the snapshot host API. Treat the vendored core as

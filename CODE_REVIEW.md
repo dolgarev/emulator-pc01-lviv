@@ -263,8 +263,9 @@ Priority legend: **P0** critical, **P1** high maintainability impact, **P2** str
 #### P1.2 `i8080.js` is an ES3-style monolith (1174 lines) — ✅ done
 
 Resolved by extraction rather than by rewriting the opcode switch. The Intel 8080 implementation is
-now vendored unchanged in `src/vendor/i8080-js.js` (pinned upstream commit `fa9ea107`, a provenance
-header and one appended ESM export), and `src/i8080.js` is a small PC-01 wrapper: dependency
+now vendored unchanged in `src/vendor/i8080-js.js` (pinned upstream commit `3871483`, which
+includes the PR #2 fix for POP/HLT cycle counts, a provenance header and one appended ESM
+export), and `src/i8080.js` is a small PC-01 wrapper: dependency
 injection, the trap-aware opcode fetch, shared-clock accounting, the halted/idle states, snapshots
 and the host API. The vendored file is excluded from Prettier/ESLint so it can be replaced from
 upstream.

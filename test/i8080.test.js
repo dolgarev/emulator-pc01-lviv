@@ -109,6 +109,19 @@ describe('I8080', () => {
     expect(cpu.get_state().SP).toBe(0x8000);
   });
 
+  it('POP register pairs and PSW take 10 cycles', () => {
+    for (const opcode of [0xc1, 0xd1, 0xe1, 0xf1]) {
+      const { cpu, memory } = createCore();
+      cpu.set_state({ SP: 0x8000 });
+      memory.write(0x8000, 0x34);
+      memory.write(0x8001, 0x12);
+      load(memory, [opcode]);
+
+      expect(cpu.instruction()).toBe(10);
+      expect(cpu.get_state().SP).toBe(0x8002);
+    }
+  });
+
   it('run() executes whole frames and advances the clock', () => {
     const { cpu, memory, clock } = createCore();
     load(memory, [0x3e, 0x01, 0x3e, 0x02, 0x3e, 0x03]); // three MVI A
@@ -129,6 +142,16 @@ describe('I8080', () => {
 
     expect(cpu.get_state().PC).toBe(0x0000);
     expect(cpu.get_state().AF >> 8).toBe(0x00);
+  });
+
+  it('HLT takes 7 cycles and halts the CPU', () => {
+    const { cpu, memory, clock } = createCore();
+    load(memory, [0x76]); // HLT
+
+    expect(cpu.instruction()).toBe(7);
+    expect(cpu.is_halted).toBe(true);
+    expect(cpu.get_state().PC).toBe(0x0000);
+    expect(clock.totalCycles).toBe(7);
   });
 
   describe('opcode fetch and traps', () => {
