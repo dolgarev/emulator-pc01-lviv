@@ -276,9 +276,7 @@ made instruction dispatch an order of magnitude slower. The wrapper can still be
 class later, but the 1174-line opcode monolith is gone.
 
 A headless comparison of the old core and the wrapper over all 256 opcodes found identical
-registers, flags, PC/SP/IFF, cycles, memory and I/O access counts. Performance is on par or better
-for NOP/INR; branch-heavy loops are about 1.5x slower because the upstream conditional opcodes
-allocate a flags array. At PC-01 clock speeds this is not material.
+registers, flags, PC/SP/IFF, cycles, memory and I/O access counts.
 
 ### P2 — Structural improvements
 
