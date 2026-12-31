@@ -1,7 +1,7 @@
 # Emulator PC-01 Lviv — Review, Roadmap and Backlog
 
 > Date: 2026-09-26
-> Last updated: 2026-12-22
+> Last updated: 2026-12-31
 > Branch: `dev-spa-version`
 > Scope: all modules in `src/`, `index.html`, project documentation
 > This document consolidates the former `CODE_REVIEW.md`, `IMPROVEMENTS.md` and
@@ -337,7 +337,8 @@ so the second half lives in `Contention.attach(cpu)` - a wrapper around `cpu.ins
 that adds the waits incurred inside the call. `Memory` charges on contended pages only (`is_rom`), which
 is what makes the model selective: ROM code keeps the nominal speed.
 
-Measured on the test application (`almazy_lviv.lvt`, 12 s): 6051 instructions per frame without the
+Measured on the test application (`almazy_lviv.lvt`, 12 s; the tape is not included in this
+repository): 6051 instructions per frame without the
 contention against 4100 with it, i.e. the machine completes about **0.68×** of its nominal work - the
 exact figure depends on the instruction mix, of which 0.6× was the estimate for a typical one. The frame
 rate stays at 50 Hz.
@@ -488,7 +489,9 @@ does not stall the machine). Note that the deadlock is part of the wait state mo
 The 20 MHz OSC feeds modulo-16, modulo-80 and modulo-320 counters, so a frame is
 `320 × 80 × 16 = 409600` OSC ticks = **20.48 ms**, i.e. `15625/320 = 48.83 Hz`, which is
 45056 CPU cycles at the nominal 2.2 MHz (not 44800). Measured on `almazy_lviv.lvt` in the
-`48.83hz` frame with `npm run audio:melody -- --app docs/almazy_lviv.lvt --frame 48.83hz`:
+`48.83hz` frame with `npm run audio:melody -- --app <tape>.lvt --frame 48.83hz` (the original
+`docs/almazy_lviv.lvt` is not included in this checkout, so the measurement cannot be reproduced
+from the repository as-is; pass your own tape):
 586 emulated frames in 12.02 s = 48.8
 frames per second, 4141 instructions per frame with the contention against 6086 without it -
 the forum's 4100/6051 scaled by the 0.57 % larger budget and keeping their 0.68× ratio.
@@ -521,7 +524,7 @@ difference between the two frames is a handful of sub-millisecond gaps in the fi
 cold start. What is left is the program itself - the note lengths of the program and the video
 frame do interact - and the fact that the emulator plays the raw 1-bit wave, in which every short
 pulse is a full amplitude step (see P3.11). Both settings can be captured to a wave file with
-`npm run audio:melody -- --app docs/almazy_lviv.lvt --frame <50hz|48.83hz> --out <file>.wav`.
+`npm run audio:melody -- --app <tape>.lvt --frame <50hz|48.83hz> --out <file>.wav`.
 
 **Covered by** `test/config.test.js` (the 20 ms frame as the default, the frame taken from
 `settings.cpu.frame`, and `set_frame()` switching the cycle budget and the effective clock both
@@ -560,6 +563,21 @@ throw out of `cpu.run()` and return to BASIC) and `test/computerProfile.test.js`
 resolves `false` and notifies for a too-short file, a truncated BLOAD tape, a truncated LVOV
 snapshot and an unknown type). Verified in headless Chrome with `npm run check`.
 
+#### P2.27 `standard_extended` profile does not enable extended RAM — ⏳
+
+`standard_extended` sets `io.extended_port_latch = true` for the PK-02 port `0xF0` latch,
+but inherits `memory.map: 80` from `standardProfile()`. `Memory` allocates extended pages only for
+`EXT_144`/`EXT_256`, and `get_mem_page_index()` selects them through `EXTENDED_MEMORY_BIT` only
+when `mem_map !== STD_80`. As a result the upgraded profile allocates only the 5 base pages:
+writing the extended-memory bit to port `0xF0` leaves the ROM mapped instead of switching in an
+extended RAM bank. README currently claims the profile provides the extended RAM banks.
+
+**Scope.** Align the profile settings with the intended hardware configuration: confirm which
+supported extended map (144 or 256 KiB) matches the upgraded machine, set `standard_extended`'s
+`memory.map` accordingly, and keep `standard`/`standard_fixed` at 80 KiB. Verify that port `0xF0`
+selects the extended pages in that profile and update the README/CODE_REVIEW wording. Covered by
+`test/config.test.js` and `test/memory.test.js`.
+
 ### P3 — Polish, features and rendering ideas
 
 #### P3.4 Typing and documentation — ⏳
@@ -575,13 +593,15 @@ Add a Service Worker and Web App Manifest for offline use (this is Phase 2 of th
 
 #### P3.7 Dirty rectangle tracking — ⏳
 
-Currently all 65,536 pixels (256×256) are redrawn every frame even if only one pixel changed. Track
-the minimal bounding rectangle of changed pixels and update only that region via
+`Screen.draw()` compares every video-memory byte against its per-byte cache and skips the unchanged
+ones, returning `null` when nothing changed. It still scans all video-memory bytes every frame, and
+on any change `Viewport` repaints the whole framebuffer with a full `putImageData`. Track the
+minimal bounding rectangle of changed pixels and update only that region via
 `putImageData(image_data, dirtyX, dirtyY, dirtyX, dirtyY, dirtyWidth, dirtyHeight)`.
 
-Notes for PC-01: resolution 256×256; video memory stores 4 pixels per byte → 64 bytes per row; the
-coordinate system is non-standard and needs careful handling. **Gain:** largest for text editors,
-menus and static screens.
+Notes for PC-01: resolution 256×256, or 512×256 (131,072 dots) in the PK-02 high-resolution mode;
+video memory stores 4 pixels per byte → 64 bytes per row; the coordinate system is non-standard and
+needs careful handling. **Gain:** largest for text editors, menus and static screens.
 
 #### P3.8 Rendering improvement ideas (candidate list, not a single task)
 
@@ -672,7 +692,7 @@ is a "check against the dump first" item, not a change to make.
 4. Work on the structural leftovers when the code is touched anyway: Web Worker (P2.5),
    dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
 
-Only **P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14-P3.15** are open tasks.
+The open tasks are **P2.5, P2.27, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14–P3.15**.
 Everything else in the backlog is either done (see [Completed](#completed)) or a candidate
 list (P3.8, P3.9).
 
@@ -977,8 +997,9 @@ screen. Covered by tests in `test/screen.test.js` and `test/viewport.test.js`.
 
 The latch is a register of the PK-02 board, so `Screen` and `Memory` only ever see it under a profile
 that models that board's port `0xF0` device (P2.14): on the serial machine the address selects nothing
-and a write to it is lost, which is why the modes and the extended RAM banks exist only on the
-machine with the board, which the **Machine** selector of P2.16 provides.
+and a write to it is lost, which is why the video modes exist only on the machine with the board,
+which the **Machine** selector of P2.16 provides. The extended RAM banks selected by the same latch
+are not active yet because the profile still uses the 80 KiB map (P2.27).
 
 #### P2.14 I/O port decoding: `A5`, the `A7`/`A6` enable and "nothing selected" — ✅ done
 
@@ -1134,9 +1155,10 @@ with `standard` as the default:
   reachable (P2.13, P2.14).
 
 `standardProfile()` builds the base machine and the other two profiles only override their deltas.
-The old model names now fail with `Unknown model`. The Machine selector (whose labels are English:
-PC-01 Lviv / PC-01 Lviv fixed / PC-01 with upgrades), the bundled dumps, the `createCore()`
-default, the scripts and the README use the new names.
+`standard_extended` still inherits `memory.map: 80`, so the extended RAM banks are not active in it
+yet (P2.27). The old model names now fail with `Unknown model`. The Machine selector (whose labels
+are English: PC-01 Lviv / PC-01 Lviv fixed / PC-01 with upgrades), the bundled dumps, the
+`createCore()` default, the scripts and the README use the new names.
 
 **Tests.** `test/config.test.js` checks the `standard_fixed` delta (only `hide_0_mem_bank`), the
 `standard_extended` upgrades, the settings presets and that the old model names are rejected.
@@ -1792,8 +1814,9 @@ P3.10/P3.11/P2.20 change.)
 from it and it is written both as the `RIFF` size (`36 + data_size`) and as the `data` chunk size.
 
 **Tested by hand** (the measurement tools have no unit tests): `scripts/melody-audio.mjs --app
-docs/soft/almazy_lviv.lvt --seconds 12` now yields a 12.02 s, 576800-frame, 48 kHz mono 16-bit file
-that `wave` reads back - the same 12.02 s the tool prints for the wall time.
+<tape>.lvt --seconds 12` (originally with `docs/soft/almazy_lviv.lvt`, which is not part of this
+checkout) now yields a 12.02 s, 576800-frame, 48 kHz mono 16-bit file that `wave` reads back - the
+same 12.02 s the tool prints for the wall time.
 
 #### P3.27 The toolbar buttons lacked tooltips and a uniform width — ✅ done
 
@@ -1853,4 +1876,29 @@ mode through alongside the MIME type.
 mode; the `'screen'` mode draws at the rounded display size and is the default, the explicit
 `'canvas'` mode keeps the raw `toBlob` path) and `test/computerProfile.test.js` (the configured
 mode reaches the viewport; a config without the key falls back to `'screen'`).
+
+#### P3.32 Reconcile root documentation with current behaviour — ✅ done
+
+The audit of `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CODE_REVIEW.md` and the local
+`AGENTS.md` found several statements that no longer matched the code. Corrected:
+
+- `CONTRIBUTING.md` and `AGENTS.md` now show the real signature in the example
+  `createCore('standard', { wait_states: true })` and point at `src/core.js` (mentioning that
+  `test/helpers.js` only re-exports the API).
+- `README.md` says snapshot loading in the browser (saving snapshots is a headless API) and lists
+  the memory maps accurately: 80 KiB in the shipped profiles, with 144/256 KiB supported by the
+  memory core.
+- `README.md`, P2.13 and P2.23 no longer claim that `standard_extended` provides the extended RAM
+  banks; they enable the port `0xF0` video modes and blanking, with the RAM map left to P2.27.
+- `ARCHITECTURE.md` and P3.7 describe `Screen.draw()` as it is: a per-frame scan with a per-byte
+  cache, a `null` return when nothing changed, and a full `putImageData` after any change; the
+  512×256 mode has 131,072 pixels. `storage.js` writes LVOV snapshots and parses BLOAD/CLOAD and
+  E3 input.
+- `CONTRIBUTING.md` and `AGENTS.md` share the full DOM-free module list, note that
+  `audio:melody` needs `--app <tape>.lvt`, and describe the local `bd` tracker alongside
+  `CODE_REVIEW.md`; `AGENTS.md` lists the current `docs/` notes.
+- `CODE_REVIEW.md` marks the historical `almazy_lviv.lvt` measurements as using a tape absent from
+  this checkout and shows the commands with a placeholder path.
+
+No code changed; `format:check` is the only gate affected.
 

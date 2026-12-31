@@ -131,15 +131,20 @@ Non-obvious invariants:
 The framebuffer is 256×256 with non-square pixels; `screen.aspect_ratio: '4:3'` is the faithful
 default, not 1:1. Video memory stores 4 pixels per byte → 64 bytes per row. Color and grayscale
 modes share the same buffer and switch palettes. The PK-02 upgrade adds the 512×256 mode and
-screen blanking through the latch on port `0xF0` (P2.13, P2.14). All 65,536 pixels are redrawn
-every frame; dirty-rectangle tracking is P3.7.
+screen blanking through the latch on port `0xF0` (P2.13, P2.14).
+
+`Screen.draw()` scans all video-memory bytes every frame, but a per-byte cache skips the unchanged
+ones and returns `null` when nothing changed. When any byte did change, it updates the pixel buffer
+and the viewport repaints the whole frame with `putImageData`; dirty-rectangle tracking is P3.7. The
+framebuffer is 65,536 pixels in 256×256 mode and 131,072 pixels in 512×256 mode.
 
 ## Snapshots and tape
 
 - Formats: `.lvt`, `.lvr`, `.lv0`…`.lv99`, `.sav`, `.e3` (Emulator 3000).
-- `storage.js` parses and writes snapshots and BLOAD/CLOAD images; `traps.js` intercepts the ROM
-  entry points (`0xDD94`, `0xE50B`, `0xE55E`), suspends the CPU, loads the file asynchronously
-  and resumes from the entry state in `tapeEntry.js`.
+- `storage.js` reads and writes LVOV snapshots, reads Emulator 3000 snapshots and parses
+  BLOAD/CLOAD images; `traps.js` intercepts the ROM entry points (`0xDD94`, `0xE50B`, `0xE55E`),
+  suspends the CPU, loads the file asynchronously and resumes from the entry state in
+  `tapeEntry.js`.
 - ROM/dump loading is async and order-sensitive; a loading screen guards initialization.
 - `AudioContext` needs a user gesture to start; do not assume sound plays before interaction.
 

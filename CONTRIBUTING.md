@@ -17,19 +17,20 @@
 | `npm run lint` | ESLint over `src test scripts` |
 | `npm run format` / `npm run format:check` | Prettier |
 | `npm run check` | browser smoke check in headless Chrome (needs `dist/`) |
-| `npm run audio:response`, `npm run audio:melody` | measurement tools; print numbers for a human |
+| `npm run audio:response`, `npm run audio:melody -- --app <tape>.lvt` | measurement tools; print numbers for a human (`audio:melody` needs a tape image) |
 
 A change is done when `npm run lint && npm test` pass, and `npm run format:check` is clean.
 Husky + lint-staged run Prettier and ESLint on staged `{src,test}/**/*.js` at commit time.
 
 ## Testing
 
-- **Vitest, headless.** Unit tests build the core with `createCore()` from `test/helpers.js`
-  and never open a browser. `createCore({ wait_states: true })` turns the contention on; CPU
-  tests assert exact cycle counts with it **off**.
+- **Vitest, headless.** Unit tests build the core with `createCore()` from `src/core.js` and never
+  open a browser (`test/helpers.js` only re-exports the core API for compatibility).
+  `createCore('standard', { wait_states: true })` turns the contention on; CPU tests assert exact
+  cycle counts with it **off**.
 - Browser-only behaviour (canvas paint, `AudioContext`) is checked by the scripts in `scripts/`,
   not by unit tests. `npm run check` is the smoke test.
-- `test/helpers.js#load(memory, bytes, origin)` writes a byte sequence into memory, for
+- `load(memory, bytes, origin)` from `src/core.js` writes a byte sequence into memory, for
   CPU/opcode tests.
 - The scripts are documented in [`scripts/README.md`](scripts/README.md).
 
@@ -52,8 +53,13 @@ locally before opening a pull request.
 `P2.11`, `P3.8`), a priority (`P0` critical … `P3` polish) and a status (✅ done / ⏳ pending);
 finished items are moved to the *Completed* section at the bottom.
 
+In this workspace, the local `bd` (beads, prefix `lviv-`) database is the operational issue tracker:
+each open P-item has a bead carrying the P-ID, claimed before work and closed when the item is done.
+`bd` is machine-local and not committed, so a fresh checkout works from `CODE_REVIEW.md` alone.
+
 - Find the matching item before starting; if none exists, add one rather than making an
-  untracked change.
+  untracked change. When a bead exists, claim it and close it in the same change that completes
+  the item.
 - `P3.8` and `P3.9` are candidate lists, not single tasks.
 
 ## Documentation map
@@ -63,15 +69,17 @@ finished items are moved to the *Completed* section at the bottom.
 - `CODE_REVIEW.md` — roadmap, backlog, architecture rationale, historical decisions.
 - `scripts/README.md` — what every measurement tool does.
 - `AGENTS.md` — local notes for AI agents (not committed).
-- `docs/` — local design plans (not committed).
+- `docs/` — local design notes: hardware notes, tape refactor plan, wav→lvt converter plan (not
+  committed).
 - Computer documentation lives in a separate repo: `~/dev/github.com/dolgarev/lvov`
   (`docs/`, `datasheets/`, `sch/` schematics, `roms/`, `img/`, `orig/`, `repair/`). Consult it
   for hardware behaviour; do not add computer documentation to this repo.
 
 ## Gotchas
 
-- **DOM-free core.** `i8080`, `memory`, `io`, `clock`, `beeper`, `contention` and `screen`
-  never touch the DOM. Keep it that way; browser wiring belongs in `ComputerProfileBuilder`.
+- **DOM-free core.** `i8080`, `memory`, `io`, `clock`, `beeper`, `contention`, `screen`,
+  `storage`, `traps`, `rom`, `dump`, `config` and `settings` never touch the DOM. Keep it that way;
+  browser wiring belongs in `ComputerProfileBuilder`.
 - **One shared `Clock`.** `I8080` and `Beeper` share an injected `Clock`; do not reintroduce
   cross-module mutable static state.
 - **Listeners** are grouped with an `AbortController` and removed in `terminate()`.
