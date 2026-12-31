@@ -169,6 +169,18 @@ describe('Config', () => {
     expect(config.io.extended_port_latch).toBe(true);
   });
 
+  it('enables one 64 KiB extended RAM bank only in standard_extended (P2.27)', () => {
+    const standard = new Config(new Settings('default'), 'standard');
+    const fixed = new Config(new Settings('default'), 'standard_fixed');
+    const extended = new Config(new Settings('default'), 'standard_extended');
+
+    // The serial machines keep the 80 KiB map; the PK-02 board adds one 64 KiB bank
+    // (128 KiB RAM + 16 KiB ROM = 144 KiB).
+    expect(standard.memory.map).toBe(80);
+    expect(fixed.memory.map).toBe(80);
+    expect(extended.memory.map).toBe(144);
+  });
+
   it('rejects an unknown profile', () => {
     expect(() => new Config(new Settings('default'), 'unknown-profile')).toThrow(/Unknown model/);
     // The pre-P2.23 machine names are gone: exactly three profiles remain.

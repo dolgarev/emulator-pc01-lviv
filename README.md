@@ -20,8 +20,8 @@ The project began in 2014 as the author's first step into the world of Open Sour
 ## Features
 
 - Intel 8080 (КР580ВМ80А) CPU core
-- Paged memory with RAM / ROM / VRAM (80 KiB in the shipped profiles; the memory core supports
-  144 and 256 KiB maps)
+- Paged memory with RAM / ROM / VRAM (80 KiB on the serial profiles and 144 KiB on the PK-02
+  upgraded profile; the memory core also supports a 256 KiB map)
 - i8255A programmable peripheral interface (I/O ports, partial address decoding)
 - Video output to `<canvas>` (256×256, color and grayscale modes, switchable palettes), plus the
   512×256 mode and the screen blanking of the PK-02 upgrade
@@ -116,8 +116,8 @@ The **Machine** selector chooses the computer to emulate:
 - **PC-01 Lviv fixed** (`standard_fixed`) — the same machine with RAM bank 0 reachable; the only
   difference from `standard`.
 - **PC-01 with upgrades** (`standard_extended`) — the serial machine with the PK-02 add-on board,
-  whose latch on port `0xF0` enables the 512×256 video mode and the screen blanking. The extended
-  RAM banks are not enabled in this profile yet.
+  whose latch on port `0xF0` enables the 512×256 video mode, the screen blanking and one 64 KiB
+  extended RAM bank (the 144 KiB memory map).
 
 Switching rebuilds the emulator from scratch and boots the chosen model into its ROM: the attached
 dump is not replayed, because a dump names the machine it was taken from. The bundled dumps were

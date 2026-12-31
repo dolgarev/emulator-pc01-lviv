@@ -172,4 +172,38 @@ describe('Memory', () => {
 
     expect(() => memory.createMemoryPages(42)).toThrow();
   });
+
+  it('switches the four extended pages through port 0xF0 in standard_extended (P2.27)', () => {
+    const { io, memory } = createCore('standard_extended');
+
+    expect(memory.mem_map).toBe(144);
+    expect(memory.pages).toHaveLength(9);
+
+    // With the extended-memory bit clear, the top window is still the ROM.
+    expect(memory.poke(0xc000, 0xaa)).toBe(false);
+
+    // Values 4-7 enable the extended bank and pick one of its four 16 KiB pages.
+    const pages = [0x11, 0x22, 0x33, 0x44];
+    pages.forEach((value, index) => {
+      io.output(io.EXTENDED_MODE_PORT, 4 + index);
+      expect(memory.poke(0xc000, value)).toBe(true);
+    });
+
+    pages.forEach((value, index) => {
+      io.output(io.EXTENDED_MODE_PORT, 4 + index);
+      expect(memory.read(0xc000)).toBe(value);
+    });
+  });
+
+  it('ignores port 0xF0 in the serial profiles (P2.27)', () => {
+    for (const profile of ['standard', 'standard_fixed']) {
+      const { io, memory } = createCore(profile);
+
+      expect(memory.mem_map).toBe(80);
+      expect(memory.pages).toHaveLength(5);
+
+      io.output(io.EXTENDED_MODE_PORT, 4);
+      expect(memory.poke(0xc000, 0xaa)).toBe(false);
+    }
+  });
 });

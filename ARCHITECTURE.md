@@ -131,7 +131,8 @@ Non-obvious invariants:
 The framebuffer is 256×256 with non-square pixels; `screen.aspect_ratio: '4:3'` is the faithful
 default, not 1:1. Video memory stores 4 pixels per byte → 64 bytes per row. Color and grayscale
 modes share the same buffer and switch palettes. The PK-02 upgrade adds the 512×256 mode and
-screen blanking through the latch on port `0xF0` (P2.13, P2.14).
+screen blanking through the latch on port `0xF0` (P2.13, P2.14). The same latch selects one 64 KiB
+extended RAM bank, giving the upgraded profile the 144 KiB memory map (P2.27).
 
 `Screen.draw()` scans all video-memory bytes every frame, but a per-byte cache skips the unchanged
 ones and returns `null` when nothing changed. When any byte did change, it updates the pixel buffer

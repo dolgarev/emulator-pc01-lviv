@@ -83,13 +83,15 @@ export class Config {
 
       case 'standard_extended':
         // "Серийная модель с некоторыми доработками": this machine carries the PK-02
-        // board, so the port 0xF0 latch and the beeper control bit exist here (P2.13,
-        // P2.14).
+        // board, so the port 0xF0 latch, the beeper control bit and the 64 KiB extended
+        // RAM bank exist here (P2.13, P2.14, P2.27). The bank turns the 80 KiB base map
+        // into the 144 KiB map (128 KiB RAM + 16 KiB ROM).
         settings = standardProfile(emu_settings);
         settings.computer.description = 'Серийная модель с некоторыми доработками';
         settings.computer.profile = 'standard_extended';
         settings.beeper.ignore_control_bit = true;
         settings.io.extended_port_latch = true;
+        settings.memory.map = 144;
         settings.memory.hide_0_mem_bank = false;
         break;
 

@@ -563,21 +563,6 @@ throw out of `cpu.run()` and return to BASIC) and `test/computerProfile.test.js`
 resolves `false` and notifies for a too-short file, a truncated BLOAD tape, a truncated LVOV
 snapshot and an unknown type). Verified in headless Chrome with `npm run check`.
 
-#### P2.27 `standard_extended` profile does not enable extended RAM — ⏳
-
-`standard_extended` sets `io.extended_port_latch = true` for the PK-02 port `0xF0` latch,
-but inherits `memory.map: 80` from `standardProfile()`. `Memory` allocates extended pages only for
-`EXT_144`/`EXT_256`, and `get_mem_page_index()` selects them through `EXTENDED_MEMORY_BIT` only
-when `mem_map !== STD_80`. As a result the upgraded profile allocates only the 5 base pages:
-writing the extended-memory bit to port `0xF0` leaves the ROM mapped instead of switching in an
-extended RAM bank. README currently claims the profile provides the extended RAM banks.
-
-**Scope.** Align the profile settings with the intended hardware configuration: confirm which
-supported extended map (144 or 256 KiB) matches the upgraded machine, set `standard_extended`'s
-`memory.map` accordingly, and keep `standard`/`standard_fixed` at 80 KiB. Verify that port `0xF0`
-selects the extended pages in that profile and update the README/CODE_REVIEW wording. Covered by
-`test/config.test.js` and `test/memory.test.js`.
-
 ### P3 — Polish, features and rendering ideas
 
 #### P3.4 Typing and documentation — ⏳
@@ -692,7 +677,7 @@ is a "check against the dump first" item, not a change to make.
 4. Work on the structural leftovers when the code is touched anyway: Web Worker (P2.5),
    dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
 
-The open tasks are **P2.5, P2.27, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14–P3.15**.
+The open tasks are **P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14–P3.15**.
 Everything else in the backlog is either done (see [Completed](#completed)) or a candidate
 list (P3.8, P3.9).
 
@@ -998,8 +983,8 @@ screen. Covered by tests in `test/screen.test.js` and `test/viewport.test.js`.
 The latch is a register of the PK-02 board, so `Screen` and `Memory` only ever see it under a profile
 that models that board's port `0xF0` device (P2.14): on the serial machine the address selects nothing
 and a write to it is lost, which is why the video modes exist only on the machine with the board,
-which the **Machine** selector of P2.16 provides. The extended RAM banks selected by the same latch
-are not active yet because the profile still uses the 80 KiB map (P2.27).
+which the **Machine** selector of P2.16 provides. The extended RAM bank selected by the same latch
+has been active since P2.27, when the profile moved to the 144 KiB map.
 
 #### P2.14 I/O port decoding: `A5`, the `A7`/`A6` enable and "nothing selected" — ✅ done
 
@@ -1155,8 +1140,8 @@ with `standard` as the default:
   reachable (P2.13, P2.14).
 
 `standardProfile()` builds the base machine and the other two profiles only override their deltas.
-`standard_extended` still inherits `memory.map: 80`, so the extended RAM banks are not active in it
-yet (P2.27). The old model names now fail with `Unknown model`. The Machine selector (whose labels
+`standard_extended` later gained the 144 KiB memory map with the 64 KiB extended RAM bank in
+P2.27. The old model names now fail with `Unknown model`. The Machine selector (whose labels
 are English: PC-01 Lviv / PC-01 Lviv fixed / PC-01 with upgrades), the bundled dumps, the
 `createCore()` default, the scripts and the README use the new names.
 
@@ -1210,6 +1195,26 @@ SHLD only writes the 16-bit value to the target address. The read result was dis
 on RAM pages its two accesses advanced the wait-state pattern (P2.11), shifting the
 contention and therefore the frame and audio timing. The stray call is removed; the stored
 bytes were already correct.
+
+#### P2.27 `standard_extended` profile did not enable extended RAM — ✅ done
+
+`standard_extended` enabled the PK-02 port `0xF0` latch but inherited `memory.map: 80` from
+`standardProfile()`. Since `Memory` allocates extended pages only for the 144/256 KiB maps and
+selects them through the extended-memory bit only when `mem_map !== STD_80`, writing that bit
+left the ROM mapped: the upgraded profile had only the five base pages.
+
+**Fix.** The PK-02 board upgrades the machine to 128 KiB of RAM, which is the 144 KiB map in the
+emulator's accounting (128 KiB RAM + 16 KiB ROM). `standard_extended` now sets `memory.map = 144`,
+allocating one 64 KiB extended bank (four 16 KiB pages) while `standard` and `standard_fixed`
+stay at 80 KiB. Port `0xF0` values `0x04`–`0x07` enable the bank and select its four pages; with
+the memory bit clear the top 16 KiB window remains the ROM. The 256 KiB map remains available in
+`Memory` but is not assigned to any shipped profile. README and ARCHITECTURE describe the
+144 KiB map of the upgraded machine.
+
+**Covered by** `test/config.test.js` (only `standard_extended` uses the 144 KiB map, the serial
+profiles stay at 80 KiB) and `test/memory.test.js` (the upgraded core allocates nine pages,
+switches the four extended pages through port `0xF0` and keeps the ROM mapped when the bit is
+clear; the serial cores ignore port `0xF0`).
 
 ### P3 — Polish, features and rendering ideas
 
@@ -1886,10 +1891,11 @@ The audit of `README.md`, `ARCHITECTURE.md`, `CONTRIBUTING.md`, `CODE_REVIEW.md`
   `createCore('standard', { wait_states: true })` and point at `src/core.js` (mentioning that
   `test/helpers.js` only re-exports the API).
 - `README.md` says snapshot loading in the browser (saving snapshots is a headless API) and lists
-  the memory maps accurately: 80 KiB in the shipped profiles, with 144/256 KiB supported by the
-  memory core.
-- `README.md`, P2.13 and P2.23 no longer claim that `standard_extended` provides the extended RAM
-  banks; they enable the port `0xF0` video modes and blanking, with the RAM map left to P2.27.
+  the memory maps as they stood before P2.27: 80 KiB in the shipped profiles, with 144/256 KiB
+  supported by the memory core.
+- `README.md`, P2.13 and P2.23 no longer claimed that `standard_extended` provided the extended RAM
+  banks; they enabled the port `0xF0` video modes and blanking, with the RAM map left to P2.27,
+  which then wired the 144 KiB map into the profile.
 - `ARCHITECTURE.md` and P3.7 describe `Screen.draw()` as it is: a per-frame scan with a per-byte
   cache, a `null` return when nothing changed, and a full `putImageData` after any change; the
   512×256 mode has 131,072 pixels. `storage.js` writes LVOV snapshots and parses BLOAD/CLOAD and
