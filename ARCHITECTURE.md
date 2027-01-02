@@ -77,9 +77,9 @@ Two conventions keep the wiring safe:
   instead of static cycle counters. Do not reintroduce cross-module mutable static state.
 - **Profile listeners die with the profile; page listeners do not.** `KeyboardBinding` and
   `UiBinding` group their listeners in an `AbortController` and the DnD handlers are removed
-  manually, all in `terminate()`. The listeners `emulator.js` and `main.js` attach to `document`
-  are never removed - they live as long as the page, which is fine for an emulator created once
-  (tracked as `lviv-42h` in CODE_REVIEW.md P3.33).
+  manually, all in `terminate()`. The listeners `emulator.js` attaches to `document` live as
+  long as the page, which is fine for an emulator created once; the exception is the audio
+  activator in `main.js`, which removes itself after the first gesture (`lviv-42h`).
 
 ## Timing model
 
@@ -187,8 +187,8 @@ directly, as are the `DataView`s file loading produces.
 Tunables live in `src/settings.js` (`DEFAULT_SETTINGS`), documented inline together with the
 `CODE_REVIEW.md` item they come from. `Settings` deep-clones each instance and freezes the
 instance itself; the nested sections stay mutable, which the `Config`/`set_frame()` machinery
-relies on. Whether to deep-freeze is an open decision (`lviv-egc`). `Config` layers a named
-hardware profile on top.
+relies on. That split is the decided contract (`lviv-egc`), pinned by `test/settings.test.js`.
+`Config` layers a named hardware profile on top.
 
 ## Third-party code
 

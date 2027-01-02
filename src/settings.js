@@ -152,6 +152,9 @@ export class Settings {
       Object.defineProperty(this, prop, { value, enumerable: true });
     }
 
+    // Freeze the top level only: nested sections stay mutable by design, as runtime
+    // tweaks such as `settings.cpu.speed_factor` and `Config.set_frame()` rely on it.
+    // This split is the decided contract, pinned by test/settings.test.js (lviv-egc).
     Object.freeze(this);
   }
 }
