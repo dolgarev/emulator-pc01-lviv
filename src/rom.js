@@ -30,8 +30,9 @@ export class Rom {
     // Load binary if not loaded yet
     if (!this.images[short_name].data) {
       try {
-        // Path adjusted for root-relative loading in Vite
-        const response = await fetch(`/data/rom-${short_name}.bin`);
+        // Resolved against the deployed base so subpath hosting works (lviv-jsa);
+        // BASE_URL defaults to '/' and carries a trailing slash.
+        const response = await fetch(`${import.meta.env.BASE_URL}data/rom-${short_name}.bin`);
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
         const buffer = await response.arrayBuffer();
         this.images[short_name].data = new Uint8Array(buffer);

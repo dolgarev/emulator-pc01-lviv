@@ -26,7 +26,9 @@ export class Dump {
 
     if (!entry.data) {
       try {
-        const response = await fetch(`/data/dump-${short_name}.bin`);
+        // Resolved against the deployed base so subpath hosting works (lviv-jsa);
+        // BASE_URL defaults to '/' and carries a trailing slash.
+        const response = await fetch(`${import.meta.env.BASE_URL}data/dump-${short_name}.bin`);
         if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
         const buffer = await response.arrayBuffer();
         entry.data = new DataView(buffer);
