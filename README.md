@@ -28,9 +28,8 @@ The project began in 2014 as the author's first step into the world of Open Sour
 - Sound via the Web Audio API: the beeper as a raw 1-bit square wave, with an optional model of the
   built-in ЗП-1 piezo emitter
 - Keyboard input, drag & drop, and file loading
-- Snapshot loading (saving snapshots is available through the headless core API, for the 80 KiB
-  memory map; the extended RAM of the PK-02 profile is not saved yet - see P3.33 in
-  [`CODE_REVIEW.md`](CODE_REVIEW.md))
+- Snapshot loading and saving (saving is available through the headless core API and includes
+  the extended RAM of the PK-02 profile)
 
 ## Getting started
 

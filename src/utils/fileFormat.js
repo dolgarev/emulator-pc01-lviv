@@ -7,7 +7,9 @@
  * `CLOAD_HEADER_SIZE` the BASIC one (type, name). The snapshot sizes are the fixed image
  * layouts: a 17-byte header + 48 KiB RAM + 16 KiB ROM + 16 KiB VRAM + 256 port bytes +
  * 12 CPU bytes for LVOV/DUMP, and the 0x240-byte Emulator 3000 header with its 0x29-byte
- * gap before the VRAM block, up to the last PPI2 byte.
+ * gap before the VRAM block, up to the last PPI2 byte. `SNAPSHOT_SIZE` is the legacy
+ * 80 KiB-map LVOV/DUMP image; the PK-02 profile appends one 16 KiB block per extended
+ * RAM page after the CPU state (CODE_REVIEW.md P3.33).
  */
 export const BLOAD_HEADER_SIZE = 0x16;
 export const CLOAD_HEADER_SIZE = 0x11;

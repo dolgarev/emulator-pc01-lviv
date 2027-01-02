@@ -150,11 +150,35 @@ export class Storage {
   }
 
   set_snapshot(data) {
-    assertInstance(data, DataView, 'PROFILE: Param DATA is not DataView');
+    // Files arrive as a DataView and `get_snapshot()` returns a Uint8Array; accept both (and a
+    // bare ArrayBuffer) so a round-trip needs no manual wrapping (P3.33, lviv-4y4).
+    if (ArrayBuffer.isView(data) && !(data instanceof DataView)) {
+      data = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    } else if (data instanceof ArrayBuffer) {
+      data = new DataView(data);
+    }
+
+    assertInstance(data, DataView, 'STORAGE: Param DATA is not DataView or Uint8Array');
 
     if (data.byteLength < SNAPSHOT_SIZE) {
       throw new RangeError(
         `STORAGE: Snapshot is truncated (${data.byteLength} of ${SNAPSHOT_SIZE} bytes)`
+      );
+    }
+
+    // Extended RAM pages are appended after the legacy image (P3.33, lviv-4y4). Their count
+    // must match this machine exactly: more pages than the machine has would be lost silently,
+    // and a mismatched count means the image is not the layout it claims to be. Checked before
+    // the machine is touched, like the truncation above. A tail shorter than one page is not
+    // extended RAM - the bundled .sav dumps carry a few trailing bytes the old loader ignored,
+    // and still does.
+    const extended_bytes = data.byteLength - SNAPSHOT_SIZE;
+    const machine_extended_bytes = this.memory.get_extended_page_count() * 0x4000;
+    const has_extended = extended_bytes === machine_extended_bytes && extended_bytes > 0;
+
+    if (extended_bytes >= 0x4000 && !has_extended) {
+      throw new RangeError(
+        `STORAGE: Snapshot carries ${extended_bytes} bytes of extended RAM, this machine has ${machine_extended_bytes}`
       );
     }
 
@@ -167,6 +191,15 @@ export class Storage {
     offset = this.memory.transfer(0x0000, 0xbfff, data, offset);
     offset = this.memory.transfer(0xc000, 0xffff, data, offset, this.memory.get_rom_page(), 'burn');
     offset = this.memory.transfer(0x4000, 0x7fff, data, offset, this.memory.get_vram_page());
+
+    // The extended pages follow the legacy image (see the size check above). A legacy
+    // snapshot carries none, and its machine had no such RAM - zero the pages rather than
+    // leaving whatever the live machine happened to hold (P3.33, lviv-4y4).
+    if (has_extended) {
+      this.memory.restore_extended_pages(data, SNAPSHOT_SIZE);
+    } else {
+      this.memory.clear_extended_pages();
+    }
 
     // Every address that selects no device (0x00..0xBF, 0xE0..0xEF) is dropped by the
     // decoding, so this replays exactly the state of the devices the machine has -
@@ -204,25 +237,41 @@ export class Storage {
   }
 
   get_snapshot() {
-    // Header of the form: LVOV/DUMP/2.0/H+\0
-    const data = [
+    // Header of the form: LVOV/DUMP/2.0/H+\0. The legacy layout (header, 64 KiB window,
+    // video RAM, ports, CPU) keeps its historical offsets; the extended RAM pages of the
+    // PK-02 map are appended after the CPU state, so an older loader can still read the
+    // base machine out of an extended snapshot (P3.33, lviv-4y4).
+    const header = [
       0x4c, 0x56, 0x4f, 0x56, 0x2f, 0x44, 0x55, 0x4d, 0x50, 0x2f, 0x32, 0x2e, 0x30, 0x2f, 0x48,
       0x2b, 0x00,
-    ].concat(this.memory.get_state(), this.io.get_state());
+    ];
+    const memory = this.memory.get_state();
+    const extended = memory.subarray(0x14000);
+    const data = new Uint8Array(SNAPSHOT_SIZE + extended.byteLength);
+
+    data.set(header, 0);
+    data.set(memory.subarray(0, 0x14000), header.length);
+
+    let offset = header.length + 0x14000;
+    data.set(this.io.get_state(), offset);
+    offset += 0x100;
+
     const cpu_state = this.cpu.get_state();
 
-    data.push((cpu_state.BC & 0xff00) >> 8); //B
-    data.push(cpu_state.BC & 0x00ff); //C
-    data.push((cpu_state.DE & 0xff00) >> 8); //D
-    data.push(cpu_state.DE & 0x00ff); //E
-    data.push((cpu_state.HL & 0xff00) >> 8); //H
-    data.push(cpu_state.HL & 0x00ff); //L
-    data.push((cpu_state.AF & 0xff00) >> 8); //A
-    data.push(cpu_state.AF & 0x00ff); //F
-    data.push(cpu_state.SP & 0x00ff); //SP
-    data.push((cpu_state.SP & 0xff00) >> 8);
-    data.push(cpu_state.PC & 0x00ff); //PC
-    data.push((cpu_state.PC & 0xff00) >> 8);
+    data[offset++] = (cpu_state.BC & 0xff00) >> 8; //B
+    data[offset++] = cpu_state.BC & 0x00ff; //C
+    data[offset++] = (cpu_state.DE & 0xff00) >> 8; //D
+    data[offset++] = cpu_state.DE & 0x00ff; //E
+    data[offset++] = (cpu_state.HL & 0xff00) >> 8; //H
+    data[offset++] = cpu_state.HL & 0x00ff; //L
+    data[offset++] = (cpu_state.AF & 0xff00) >> 8; //A
+    data[offset++] = cpu_state.AF & 0x00ff; //F
+    data[offset++] = cpu_state.SP & 0x00ff; //SP
+    data[offset++] = (cpu_state.SP & 0xff00) >> 8;
+    data[offset++] = cpu_state.PC & 0x00ff; //PC
+    data[offset++] = (cpu_state.PC & 0xff00) >> 8;
+
+    data.set(extended, offset);
     return data;
   }
 }

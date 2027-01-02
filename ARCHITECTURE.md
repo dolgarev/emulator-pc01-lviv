@@ -177,9 +177,10 @@ test-friendly approximation: `wait_states: false` (no contention) and `frame: '5
 Set `wait_states: true` for the video/RAM contention and `frame: '48.83hz'` for the frame the
 video circuit actually produces; together they give the hardware-faithful machine. The returned
 components (`cpu`, `memory`, `io`, `keyboard`, `screen`, …) are documented in the file.
-Snapshots use the 80 KiB memory map: the extended RAM banks of `standard_extended` are not saved
-yet (CODE_REVIEW.md P3.33, `lviv-4y4`), and `get_snapshot()` returns a plain `Array` to wrap in a
-`DataView` as shown above.
+Snapshots include the extended RAM pages when the profile has them, appended after the legacy
+80 KiB image (CODE_REVIEW.md P3.33); older snapshots still load on any profile, with the
+extended pages zeroed. `get_snapshot()` returns a `Uint8Array` that `set_snapshot()` accepts
+directly, as are the `DataView`s file loading produces.
 
 ## Configuration and tunables
 

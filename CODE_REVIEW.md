@@ -364,7 +364,10 @@ A full review of the documentation and the code (baseline: `lint` clean, 465 tes
 - `lviv-4y4` (bug): snapshots silently lose the extended RAM of the PK-02 profile -
   `get_snapshot()` always writes the 80 KiB map (`src/storage.js:206-211`,
   `src/memory.js:233-250`), verified by a round-trip experiment; `get_snapshot()` also returns a
-  plain `Array` while `set_snapshot()` requires a `DataView`.
+  plain `Array` while `set_snapshot()` requires a `DataView`. Fixed 2027-01-02: the extended
+  pages are appended after the legacy image (all historical offsets unchanged), a size mismatch
+  is rejected before the machine is touched, a legacy image zeroes the extended pages, and
+  `get_snapshot()` returns a `Uint8Array` that `set_snapshot()` accepts directly.
 - `lviv-upr`: stale claims - the loading screen of `ARCHITECTURE.md:63,149` does not exist,
   listeners are not all removed in `terminate()` (`ARCHITECTURE.md:76`), and `Settings` is frozen
   only shallowly (`ARCHITECTURE.md:178`).

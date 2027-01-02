@@ -36,7 +36,7 @@ describe('Storage', () => {
     expect(state.AF >> 8).toBe(0x12);
   });
 
-  it('set_snapshot() rejects a non-DataView argument', () => {
+  it('set_snapshot() rejects a non-binary argument', () => {
     const { storage } = createCore();
 
     expect(() => storage.set_snapshot('nope')).toThrow();
@@ -84,6 +84,71 @@ describe('Storage', () => {
     storage.set_snapshot(data);
 
     expect(io.ports[io.EXTENDED_MODE_PORT]).toBe(io.HIGH_RESOLUTION_BIT | io.BLANK_SCREEN_BIT);
+  });
+
+  // The extended pages used to be dropped silently: get_state() only knew the 80 KiB map
+  // and the snapshot length was the same for every profile (P3.33, lviv-4y4).
+  it('round-trips the extended RAM of the PK-02 profile', () => {
+    const { storage, io, memory } = createCore('standard_extended');
+
+    // The first and the last extended page, through the real port 0xF0 decoding.
+    io.output(io.EXTENDED_MODE_PORT, io.EXTENDED_MEMORY_BIT | 0x04);
+    memory.write(0xc000, 0xab);
+    io.output(io.EXTENDED_MODE_PORT, io.EXTENDED_MEMORY_BIT | 0x07);
+    memory.write(0xc123, 0xcd);
+
+    const snapshot = storage.get_snapshot();
+
+    expect(snapshot).toBeInstanceOf(Uint8Array);
+    expect(snapshot).toHaveLength(17 + 0x14000 + 0x100 + 12 + 0x10000);
+
+    io.output(io.EXTENDED_MODE_PORT, io.EXTENDED_MEMORY_BIT | 0x04);
+    memory.write(0xc000, 0x00);
+    io.output(io.EXTENDED_MODE_PORT, io.EXTENDED_MEMORY_BIT | 0x07);
+    memory.write(0xc123, 0x00);
+
+    // Direct round-trip: get_snapshot() output feeds set_snapshot() without wrapping.
+    storage.set_snapshot(snapshot);
+
+    io.output(io.EXTENDED_MODE_PORT, io.EXTENDED_MEMORY_BIT | 0x04);
+    expect(memory.read(0xc000)).toBe(0xab);
+    io.output(io.EXTENDED_MODE_PORT, io.EXTENDED_MEMORY_BIT | 0x07);
+    expect(memory.read(0xc123)).toBe(0xcd);
+  });
+
+  it('zeroes the extended pages when a legacy snapshot is restored', () => {
+    const extended = createCore('standard_extended');
+
+    extended.io.output(extended.io.EXTENDED_MODE_PORT, extended.io.EXTENDED_MEMORY_BIT | 0x04);
+    extended.memory.write(0xc000, 0xab);
+
+    const legacy = createCore().storage.get_snapshot();
+
+    extended.storage.set_snapshot(legacy);
+
+    extended.io.output(extended.io.EXTENDED_MODE_PORT, extended.io.EXTENDED_MEMORY_BIT | 0x04);
+    expect(extended.memory.read(0xc000)).toBe(0x00);
+  });
+
+  // The bundled .sav dumps are a few bytes longer than the legacy image; the tail
+  // shorter than one page stays ignored, as it was before extended pages existed.
+  it('ignores a trailing tail shorter than one extended page', () => {
+    const { storage } = createCore();
+    const legacy = storage.get_snapshot();
+    const with_tail = new Uint8Array(legacy.length + 14);
+    with_tail.set(legacy);
+
+    expect(() => storage.set_snapshot(with_tail)).not.toThrow();
+  });
+
+  it('rejects an extended snapshot on the serial machine before touching it', () => {
+    const snapshot = createCore('standard_extended').storage.get_snapshot();
+    const { storage, memory } = createCore();
+
+    memory.write(0x0100, 0x5a);
+
+    expect(() => storage.set_snapshot(snapshot)).toThrow(/extended RAM/);
+    expect(memory.read(0x0100)).toBe(0x5a);
   });
 
   it('forces the default palette when a snapshot carries none', () => {

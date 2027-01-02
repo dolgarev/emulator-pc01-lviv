@@ -147,6 +147,14 @@ describe('Memory', () => {
     const { memory } = createCore();
 
     expect(memory.get_state()).toHaveLength(0x10000 + 0x4000);
+    expect(memory.get_extended_page_count()).toBe(0);
+  });
+
+  it('get_state() appends the extended pages on the PK-02 map', () => {
+    const { memory } = createCore('standard_extended');
+
+    expect(memory.get_state()).toHaveLength(0x10000 + 0x4000 + 0x10000);
+    expect(memory.get_extended_page_count()).toBe(4);
   });
 
   it('exposes a writable video-memory page', () => {

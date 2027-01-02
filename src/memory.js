@@ -230,23 +230,54 @@ export class Memory {
     return this.pages[this.vram_page_index];
   }
 
-  get_state(mem_map = MEM_MAP.STD_80) {
-    if (normalizeMemMap(mem_map) !== MEM_MAP.STD_80) {
-      throw new Error('MEMORY: Unknown memory map');
-    }
+  // The extended pages sit behind the video-RAM window in `pages` (P2.27): four per
+  // 64 KiB bank, selected through port 0xF0. The serial 80 KiB map has none.
+  get_extended_page_count() {
+    return this.pages.length - this.ext_page_index;
+  }
 
-    const mem = [];
+  // The whole addressable memory as one image: the 64 KiB window (banks 0-2 plus
+  // the ROM), then video RAM, then every extended page in selection order. For
+  // the serial map the image is the historical 0x14000 bytes; the PK-02 map
+  // appends its four pages (P3.33, lviv-4y4).
+  get_state() {
+    const mem = new Uint8Array(0x10000 + PAGE_SIZE + this.get_extended_page_count() * PAGE_SIZE);
 
     for (let addr = 0x0000; addr <= 0xffff; addr++) {
-      mem.push(this.pages[(addr & PAGE_MASK) >>> PAGE_SHIFT].read(addr));
+      mem[addr] = this.pages[(addr & PAGE_MASK) >>> PAGE_SHIFT].read(addr);
     }
 
     const vram_page = this.get_vram_page();
     for (let addr = 0x4000; addr <= 0x7fff; addr++) {
-      mem.push(vram_page.read(addr));
+      mem[addr - 0x4000 + 0x10000] = vram_page.read(addr);
+    }
+
+    for (
+      let page = this.ext_page_index, offset = 0x10000 + PAGE_SIZE;
+      page < this.pages.length;
+      page++, offset += PAGE_SIZE
+    ) {
+      mem.set(this.pages[page].mem, offset);
     }
 
     return mem;
+  }
+
+  // Restores the extended pages from `data` at `offset`, in the order
+  // `get_state()` wrote them. The caller has already checked that the byte
+  // count matches `get_extended_page_count()` (P3.33, lviv-4y4).
+  restore_extended_pages(data, offset) {
+    for (let page = this.ext_page_index; page < this.pages.length; page++) {
+      offset = this.transfer(0x0000, 0x3fff, data, offset, this.pages[page]);
+    }
+  }
+
+  // Zeroes the extended pages: a legacy snapshot carries none, and leaving the
+  // live pages in place would silently keep somebody else's RAM (P3.33).
+  clear_extended_pages() {
+    for (let page = this.ext_page_index; page < this.pages.length; page++) {
+      this.pages[page].restart();
+    }
   }
 }
 
