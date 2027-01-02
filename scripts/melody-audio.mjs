@@ -126,7 +126,7 @@ const profile = new ComputerProfile({
   rom: new Rom(config, memory),
   traps,
   cpu,
-  viewport: { renderScreen() {}, pause() {}, terminate() {}, takeScreenshoot() {} },
+  viewport: { renderScreen() {}, pause() {}, terminate() {}, takeScreenshot() {} },
   screen,
   tape: new Tape(config),
   dnd: { attachDropHandler() {}, read() {}, close() {} },

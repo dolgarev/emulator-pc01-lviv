@@ -327,7 +327,7 @@ export class Viewport {
    * one of the display size, with smoothing off so the pixel grid matches the
    * screen. Mode 'canvas' saves the raw emulated framebuffer (P3.31).
    */
-  takeScreenshoot(cb, type = 'image/png', mode = 'screen') {
+  takeScreenshot(cb, type = 'image/png', mode = 'screen') {
     if (mode !== 'screen') {
       this.canvas.toBlob(cb, type);
       return;

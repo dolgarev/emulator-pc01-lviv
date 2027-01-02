@@ -613,7 +613,7 @@ describe('ComputerProfile.shoot and the screenshot type (P3.19)', () => {
       suspend() {},
       resume() {},
       viewport: {
-        takeScreenshoot(callback, type, shot_mode) {
+        takeScreenshot(callback, type, shot_mode) {
           requested = type;
           requested_mode = shot_mode;
           callback({ type: produced });
@@ -689,7 +689,7 @@ describe('ComputerProfile.shoot without a tape (P3.22)', () => {
       config: { screen: { screenshot_type: 'image/png' } },
       hasTape: () => false,
       suspend: vi.fn(),
-      viewport: { takeScreenshoot: vi.fn() },
+      viewport: { takeScreenshot: vi.fn() },
     });
   }
 
@@ -714,7 +714,7 @@ describe('ComputerProfile.shoot without a tape (P3.22)', () => {
     expect(warn).toHaveBeenCalledWith(
       'COMPUTER_PROFILE: Screenshot not saved: the tape is not connected.'
     );
-    expect(profile.viewport.takeScreenshoot).not.toHaveBeenCalled();
+    expect(profile.viewport.takeScreenshot).not.toHaveBeenCalled();
     expect(profile.suspend).not.toHaveBeenCalled();
   });
 

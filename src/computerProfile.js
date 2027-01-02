@@ -393,7 +393,7 @@ export class ComputerProfile {
     const srctype = this.config.screen.screenshot_type ?? 'image/png';
     const shot_mode = this.config.screen.screenshot_mode ?? 'screen';
 
-    this.viewport.takeScreenshoot(
+    this.viewport.takeScreenshot(
       async (blob) => {
         try {
           if (blob) {

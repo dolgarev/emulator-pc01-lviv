@@ -75,7 +75,7 @@ describe('Viewport high-resolution geometry (P2.13)', () => {
   });
 });
 
-describe('Viewport.takeScreenshoot (P3.19)', () => {
+describe('Viewport.takeScreenshot (P3.19)', () => {
   const fake_viewport = () => {
     const calls = [];
     const viewport = Object.assign(Object.create(Viewport.prototype), {
@@ -94,7 +94,7 @@ describe('Viewport.takeScreenshoot (P3.19)', () => {
     const { viewport, calls } = fake_viewport();
     const blobs = [];
 
-    viewport.takeScreenshoot((blob) => blobs.push(blob), 'image/jpeg', 'canvas');
+    viewport.takeScreenshot((blob) => blobs.push(blob), 'image/jpeg', 'canvas');
 
     expect(calls).toEqual(['image/jpeg']);
     expect(blobs[0].type).toBe('image/jpeg');
@@ -103,7 +103,7 @@ describe('Viewport.takeScreenshoot (P3.19)', () => {
   it('defaults to PNG', () => {
     const { viewport, calls } = fake_viewport();
 
-    viewport.takeScreenshoot(() => {}, undefined, 'canvas');
+    viewport.takeScreenshot(() => {}, undefined, 'canvas');
 
     expect(calls).toEqual(['image/png']);
   });
@@ -148,7 +148,7 @@ describe('Viewport.display_size (P3.31)', () => {
   });
 });
 
-describe('Viewport.takeScreenshoot mode (P3.31)', () => {
+describe('Viewport.takeScreenshot mode (P3.31)', () => {
   function fake_viewport() {
     return Object.assign(Object.create(Viewport.prototype), {
       ASPECT_RATIO: 4 / 3,
@@ -182,7 +182,7 @@ describe('Viewport.takeScreenshoot mode (P3.31)', () => {
 
     vi.stubGlobal('document', { createElement: () => shot });
 
-    viewport.takeScreenshoot(() => {}, 'image/png', 'screen');
+    viewport.takeScreenshot(() => {}, 'image/png', 'screen');
 
     // 256×1 with 4:3 → 341.33…×256, rounded to the nearest whole pixel.
     expect(shot.width).toBe(341);
@@ -208,7 +208,7 @@ describe('Viewport.takeScreenshoot mode (P3.31)', () => {
 
     vi.stubGlobal('document', { createElement: () => shot });
 
-    viewport.takeScreenshoot(() => {});
+    viewport.takeScreenshot(() => {});
 
     expect(viewport.canvas.toBlob).not.toHaveBeenCalled();
     expect(drawn).toHaveLength(1);
@@ -218,7 +218,7 @@ describe('Viewport.takeScreenshoot mode (P3.31)', () => {
   it("keeps the raw canvas path for the 'canvas' mode", () => {
     const viewport = fake_viewport();
 
-    viewport.takeScreenshoot(() => {}, 'image/png', 'canvas');
+    viewport.takeScreenshot(() => {}, 'image/png', 'canvas');
 
     expect(viewport.canvas.toBlob).toHaveBeenCalledTimes(1);
   });
