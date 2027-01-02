@@ -258,7 +258,278 @@ Priority legend: **P0** critical, **P1** high maintainability impact, **P2** str
 **P3** polish / features. Status: ✅ done, ⏳ pending. Completed items have been moved to the
 [Completed](#completed) section at the end of this document.
 
+### P2 — Structural improvements
+
+#### P2.5 Web Worker for CPU emulation — ⏳
+
+Move `I8080.run()` into a Web Worker so heavy computation does not block the main thread, improving
+UI responsiveness. Now unblocked: the core is DOM-free (P2.6) and can be instantiated inside a worker
+as is. The remaining work is the message protocol (start/pause/reset, key state, snapshot, frame
+buffer, PCM) and moving `Clock` and the `Screen` pixel buffer across the worker boundary.
+
+### P3 — Polish, features and rendering ideas
+
+#### P3.4 Typing and documentation — ⏳
+
+`ARCHITECTURE.md` now documents the module map, the machine lifecycle, the timing model, the
+audio pipeline and the headless core API; `CONTRIBUTING.md` collects the commands, testing, CI
+and commit conventions, and the README keeps only the user-facing material. Still pending: JSDoc
+types for the public interfaces (`Settings`, `Memory`, `I8080`) and screenshots in the README.
+
+#### P3.6 PWA support — ⏳
+
+Add a Service Worker and Web App Manifest for offline use (this is Phase 2 of the Roadmap).
+
+#### P3.7 Dirty rectangle tracking — ⏳
+
+`Screen.draw()` compares every video-memory byte against its per-byte cache and skips the unchanged
+ones, returning `null` when nothing changed. It still scans all video-memory bytes every frame, and
+on any change `Viewport` repaints the whole framebuffer with a full `putImageData`. Track the
+minimal bounding rectangle of changed pixels and update only that region via
+`putImageData(image_data, dirtyX, dirtyY, dirtyX, dirtyY, dirtyWidth, dirtyHeight)`.
+
+Notes for PC-01: resolution 256×256, or 512×256 (131,072 dots) in the PK-02 high-resolution mode;
+video memory stores 4 pixels per byte → 64 bytes per row; the coordinate system is non-standard and
+needs careful handling. **Gain:** largest for text editors, menus and static screens.
+
+#### P3.8 Rendering improvement ideas (candidate list, not a single task)
+
+1. **Dirty rectangle tracking** — see P3.7.
+2. **WebGL rendering** — upload `ImageData` to a WebGL texture, render via a palette shader, add
+   CRT/scanline filters. Gain: 10–100× performance and retro effects.
+3. **Dynamic aspect ratio** — ✅ done: a toolbar button cycles 4:3 (CRT), 1:1 and 16:9 via
+   `Viewport.setAspectRatio(value)` and `screen.aspect_ratio`, naming the ratio a click switches
+   to.
+4. **Scaling interpolation** — choose nearest-neighbor (pixel art), bilinear (smoothed) or a CRT
+   filter via CSS `image-rendering` or WebGL shaders.
+5. **HiDPI/Retina support** — scale the canvas by `window.devicePixelRatio`.
+6. **Color corrections and filters** — brightness/contrast, color temperature, CRT effect
+   (scanlines, bloom), monochrome monitor mode.
+7. **Adaptive scaling to window size** — ✅ done: `fitScale()` picks the largest integer scale that
+   fits the container, driven by a `ResizeObserver` (`screen.auto_scale`). A toolbar button
+   (like LOAD/HELP) switches between the fixed view and the fitted one, naming the mode a click
+   switches to: "FIT" ↔ "2×".
+8. **Fullscreen mode** — Fullscreen API with a toggle button, automatic scaling, ESC to exit.
+9. **Screenshots with metadata** — date/time, loaded program name, current settings; PNG/JPEG/WebP.
+10. **Animations and transitions** — smooth palette/color-mode changes and loading effects.
+11. **Render statistics** — FPS counter, frame render time, dirty-pixel percentage, cache usage.
+12. **Multi-threaded rendering** — OffscreenCanvas + Worker, transferring `ImageData` as a
+    transferable object.
+
+Priority within this list: **P1** dirty rectangle tracking; **P2** HiDPI, fullscreen; **P3** WebGL,
+color filters, animations, statistics.
+
+#### P3.9 Feature backlog (candidate list, not a single task)
+
+- **Gamepad support** (Gamepad API) for joysticks.
+- **Fullscreen mode** (see P3.8.8).
+- **State persistence in localStorage / IndexedDB** — autosave and manual snapshots without the old
+  Chrome file system.
+- **Responsive design** for different screen sizes, including mobile.
+- **Improved audio subsystem** — AudioWorklet instead of `ScriptProcessorNode`/`createBufferSource`;
+  volume control; mute. The 1-bit output is still not band-limited when it is generated, so very fast
+  toggles alias into the audible band: the piezo model of P3.11 makes that less audible, but it cannot
+  undo aliasing that has already happened at the sample rate.
+- **Loading ROM/dumps from the network** (by URL), not only local files.
+- **Snapshot round-trip** — already covered by the tests in P1.1.
+
+#### P3.14 Palette multicolour is not rendered — ⏳
+
+`Screen.draw()` samples the palette **once per frame** (`io.input(PALETTE_PORT) & 0x7f`) and
+renders the whole frame with it, so a program that rewrites port `0xC1` while the raster
+runs gets no effect. On the real machine it does: the video demultiplexer is fed from PB[6..0]
+as they stand when the byte reaches it, so fast palette writes paint coloured raster bands,
+and the same register's PB7 makes the emitter squeak while they are drawn. The thread
+(P2.17's source) has DDp's recordings and a test ROM (`palette_beep`) and concludes that
+even Emu80 reproduces it only "to within 4 pixels": a palette *знакоместо* is 4 pixels wide
+and shifted one pixel against the video *знакоместо*. Reproducing it faithfully means
+knowing where in the frame each palette write lands, i.e. the per-cycle timeline of the
+video fetch, which is the model P2.20 approaches only statistically. The sound half already
+works: `IO.updateSound()` recomputes the level on every port write (`P3.12`).
+
+#### P3.15 RAM content at power-on — ⏳
+
+`MemPage.init()` fills RAM with zeroes, and the thread argues the ROM does not clear all of
+it: DDp's `lvov_initial_memory_state` dump of a freshly powered machine was proposed as a
+better initial state (a game that sweeps memory would see it). The thread itself does not
+settle the question - it also notes that the video memory *is* cleared at power-on - so this
+is a "check against the dump first" item, not a change to make.
+
+#### P3.33 Documentation and code audit findings (2027-01-02) — ⏳
+
+A full review of the documentation and the code (baseline: `lint` clean, 465 tests pass,
+`format:check`/`build`/`check` pass) recorded the findings below as beads under the epic
+`lviv-x5y`; each bead carries the `file:line` evidence. No code was changed by the audit.
+
+- `lviv-4y4` (bug): snapshots silently lose the extended RAM of the PK-02 profile -
+  `get_snapshot()` always writes the 80 KiB map (`src/storage.js:206-211`,
+  `src/memory.js:233-250`), verified by a round-trip experiment; `get_snapshot()` also returns a
+  plain `Array` while `set_snapshot()` requires a `DataView`.
+- `lviv-upr`: stale claims - the loading screen of `ARCHITECTURE.md:63,149` does not exist,
+  listeners are not all removed in `terminate()` (`ARCHITECTURE.md:76`), and `Settings` is frozen
+  only shallowly (`ARCHITECTURE.md:178`).
+- `lviv-420`: this file's hygiene - done on 2027-01-02: the eight done items (P1.2, P2.10, P2.11,
+  P2.17-P2.21) were moved from the backlog to Completed, P1.6 was relabelled done (manual CI is by
+  design, P2.10), P3.21 now names the current profiles, the Exerciser bead was added to the open
+  list, and the Key risks table now describes the mitigations that actually exist.
+- `lviv-8j5` (suspect, verify in Chrome first): `Tape.pickFile()` may resolve `null` from a
+  `focusout` timer before the user picks a file (`src/tape.js:43-45`).
+- `lviv-lqv`: `terminate()` never nulls `traps` - it is missing from `PROFILE_DEPENDENCIES`
+  (`src/computerProfile.js:13-30`).
+- `lviv-8db`: builder dead API - `withDump`/`withNotify` are never read by `buildStandard()`,
+  `_contention` is a dynamic field, and a reused builder silently shares components.
+- `lviv-615`: `index.html` has an empty `<title>`, no `lang`, no favicon link (the check script
+  ignores the resulting 404), and inconsistent button `type`s.
+- `lviv-42h`: `Emulator`/`main` listeners are never removed, the help target may be `null`, and a
+  `resume()` rejection would be unhandled.
+- `lviv-egc`: `Settings`/`Config` freeze is shallow (verified by experiment) - decide deep freeze
+  or document the top-level-only contract.
+- `lviv-y25`: robustness bundle - the BSR fallthrough in `IO.write_port`, the unbounded
+  `I8080.gosub` loop, the unawaited async `Rom.restart()`, `Notify.show` masking the original
+  error in `Tape`/`DnD`, and unguarded `DnD` paths.
+- `lviv-4lp`: naming/dead code - the `takeScreenshoot` typo (`src/viewport.js:330`), the dead
+  `'*'` profile branch (`src/computer.js:33`), the unused `dumps-manifest.json`, and absolute
+  `/data/...` fetch paths that break subpath deployment.
+- `lviv-fd0`: script robustness - `browser-check.mjs` can hang forever on a dead Chrome,
+  `audio-response.mjs` kills the npm wrapper instead of vite, and `melody-audio.mjs` documents a
+  `source.start(0)` behaviour the sink no longer has.
+- `lviv-h31`: no unit tests for `tape`, `dnd`, `emulator`, `domResolver`, `ticker` or
+  `computerProfileBuilder`.
+- `lviv-d3a`: `KeyboardBinding` preventDefaults every key (F5, Tab, form controls) - confirm the
+  intended scope.
+
+Verified to match the code during the same audit: the README/HELP shortcut tables against
+`keyboard.js`, the machine profiles against `Config`, the audio pipeline and frame timings
+(44800/45056) against `beeper`/`audioSink`/`config`, and the extended-RAM page decoding
+(`src/memory.js:212-218`) by experiment. Relative markdown links resolve; there are no
+TODO/FIXME markers in `src/`.
+
+---
+
+## Key risks
+
+| Risk | Impact | Mitigation |
+| --- | --- | --- |
+| Async ROM/Dump loading breaks initialization order | High | Initialization is a single awaited chain (`main.js` → `Emulator.initAsync` → `Computer.initAsync` → `ComputerProfile.initAsync`); there is no loading screen, so a slow ROM fetch leaves a blank page until it resolves |
+| AudioContext requires a user gesture | Medium | Resolved: activation on the first click/keydown in `main.js`; no splash screen |
+| `chrome.fileSystem` → File API: loss of write capability | Medium | Resolved by the SPA migration: files open via the File API and save through Blob/`download` |
+| Hotkeys intercepted by the browser (Ctrl+P, Ctrl+S) | Low | `evt.preventDefault()` in `keyboardBinding.js`; it currently covers every key (F5, Tab) - scope tracked as `lviv-d3a` |
+| Large dump size (~2 MB) on first load | Medium (until PWA) | Bundled dumps are ~80 KiB (`public/data/dump-*.bin`), so no mitigation is needed at current sizes; PWA caching (P3.6) would cover offline use |
+
+---
+
+## Recommended next steps
+
+1. **Add PWA support** (Phase 2 / P3.6) — the last migration phase: Service Worker, Web App
+   Manifest, caching of `data/*.bin`.
+2. **Extend the test suite** — an 8080 Exerciser ROM as a CPU oracle, snapshot fixtures; the `io.js`
+   test now exists (`test/io.test.js`).
+3. **Add the JSDoc types** (P3.4) — `ARCHITECTURE.md` and `CONTRIBUTING.md` now exist, but the
+   public interfaces (`Settings`, `Memory`, `I8080`) are still untyped and the README still lacks
+   screenshots.
+4. Work on the structural leftovers when the code is touched anyway: Web Worker (P2.5),
+   dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
+
+The open tasks are **P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7, P3.14–P3.15 and P3.33**,
+plus the 8080 Exerciser ROM oracle (`lviv-t4g`, Roadmap Phase 3, Tests).
+Everything else in the backlog is either done (see [Completed](#completed)) or a candidate
+list (P3.8, P3.9). Every open item above has a matching bead, and every done item in
+[Completed](#completed) has its bead closed.
+
+The sound work needs one thing from outside the repository: a recording of a real PC-01 (see P3.10 and
+P3.11) - without it the emitter model cannot be checked against the hardware, and the video/RAM
+contention of P2.11 rests on the documented pattern rather than on a measurement of a real machine.
+
+---
+
+## Completed
+
+Items below are done; they are kept for reference.
+
+### P0 — Critical bugs and hidden coupling
+
+#### P0.1 Event-listener leaks in `computerProfile.js` and `keyboard.js` — ✅ fixed
+
+`initAsync()` registered a `document`-level listener (`ui:click:load_button`) with an anonymous
+arrow function and never removed it. `terminate()` tried to clean up via
+`this.local_load_button_handler`, but that field was **never assigned** (dead code), so every
+`restart()` (dump/profile switch) leaked listeners and caused duplicate firings. `keyboard.js` had
+the same leak: `keydown`/`keyup` listeners on `document` were never removed.
+
+**Fix:** both classes now group their listeners with an `AbortController` and remove them in
+`terminate()` via `abort()`; the dead branch was deleted and `ComputerProfile.terminate()` calls
+`keyboard.terminate()`.
+
+#### P0.2 Static `I8080` cycle counters couple CPU ↔ Beeper — ✅ fixed
+
+`I8080.total_cpu_cycles` and `I8080.start_frame` were mutable static class fields; `Beeper.process()`
+read them directly, creating an implicit cross-module dependency through shared mutable class state
+(untestable in isolation, and it made Beeper depend on the CPU's internal cycle accounting).
+
+**Fix:** a shared `Clock` (`src/clock.js`) is injected into both `I8080` and `Beeper`; the static
+fields were removed and the circular `i8080 → io → beeper → i8080` import was broken.
+
+#### P0.3 Global variable `result` in `screen.js` — ✅ fixed
+
+`result = 0;` created an implicit global. **Fix:** localized with `let` during the JS modernization.
+
+#### P0.4 XSS in `notify.js` — ✅ fixed
+
+`this.node.firstChild.innerHTML = message;` assigned user-controlled text (e.g. a file name) via
+`innerHTML`. **Fix:** replaced with `textContent`.
+
+#### P0.5 Memory bank decoding bug (`memory.js:263`) — ✅ fixed (March 2026)
+
+The condition tested `io.EXTENDED_MODE_PORT` (the constant `0xF0`) against `0x04`, which is always
+`0`, so the branch never ran. **Fix:** `io.ports[io.EXTENDED_MODE_PORT]`.
+
+#### P0.6 Deprecated APIs in `tape.js` — ✅ fixed
+
+`FileError.QUOTA_EXCEEDED_ERR` and `webkitRequestFileSystem` were used. **Fix:** `tape.js` was
+rewritten during the module migration to use `Blob` and `URL.createObjectURL`.
+
+#### P0.7 Huge inline data files — ✅ fixed
+
+`dump.js` held **2.18 MB** (41,203 lines) and `rom.js` **125 KB** (2,127 lines) of binary data as JS
+arrays, slowing parsing and inflating memory. **Fix:** data moved to `public/data/*.bin` and loaded
+via `fetch()`.
+
+#### P0.8 Chrome Packaged App deprecated — ✅ resolved by Phase 1
+
+Manifest v2 Chrome Packaged Apps were removed from Chrome in 2024. **Fix:** migrated to a Vite SPA
+(see the Roadmap).
+
+#### P0.9 `validateFileHeader()` rejected every user-selected file — ✅ fixed
+
+The check decoded `magicString.length - 1` bytes and compared them with the full magic, so it was
+**always false**: every `.sav`/`.e3` file picked through LOAD or drag & drop was answered with
+"Invalid file structure." The regression came from `01d31b3` ("Extract storage logic to separate
+class"); the original inline check compared exactly 16 (`LVOV/DUMP/2.0/H+`) and 13
+(`Emulator 3000`) bytes. The function now compares the full magic and returns `false` for a file
+shorter than it. Covered by `test/fileFormat.test.js`.
+
 ### P1 — Highest maintainability impact
+
+#### P1.1 No tests (largest gap) and no `test` script — ✅ fixed
+
+Added Vitest (`npm test` / `npm run test:watch`) and a headless suite, grown since (the current
+coverage is in section 3.4). They run without a DOM against the decoupled core, using a shared
+`test/helpers.js` (`createCore()`):
+- `i8080` — instruction execution: immediates, register moves, arithmetic flags, `JMP`, `CALL`/`RET`,
+  `PUSH`/`POP`, `run()` frame stepping, halt, plus the opcode-fetch/trap contract (P3.5);
+- `Memory` — RAM read/write, ROM write protection, `restart()`, `transfer()` (Array/DataView, bounds,
+  unsupported type), `get_state()` size, video-memory page;
+- `Storage` — snapshot size and `get_snapshot()` ↔ `set_snapshot()` round-trip, `.e3` load, rejects;
+- `Screen` — `parse_color` and color caches, palette index range, `draw()` dirty tracking;
+- `Keyboard` / `KeyboardBinding` — key matrix and the `evt.code` mapping;
+- `ComputerProfile` — the fixed-timestep loop via a fake ticker, including the real PC-01 clock speed;
+- `validateFileHeader` — the magic-string checks of the LVOV/DUMP and "Emulator 3000" headers;
+- `Viewport` — `fitScale()` integer fitting (aspect ratio, limiting dimension, minimum scale) and
+  aspect-ratio preset normalization;
+- `UiBinding` — aspect-ratio and auto-scale control forwarding plus `terminate()` (EventTarget mocks);
+- `Clock`, `Config`.
+
+The full 8080 Exerciser ROM remains a possible future oracle for exhaustive CPU coverage.
 
 #### P1.2 `i8080.js` is an ES3-style monolith (1174 lines) — ✅ done
 
@@ -278,14 +549,155 @@ class later, but the 1174-line opcode monolith is gone.
 A headless comparison of the old core and the wrapper over all 256 opcodes found identical
 registers, flags, PC/SP/IFF, cycles, memory and I/O access counts.
 
+#### P1.3 `Storage` methods invoked via `.call(this)` — ✅ fixed
+
+`Storage` is now an instance service with injected dependencies (`new Storage(cpu, memory, io)`)
+instead of a set of static methods driven through `.call(this)`. `ComputerProfile` receives it via DI
+and delegates (`this.storage.get_snapshot()`). This also fixed a latent bug: `set_e3_snapshot()`
+called `this.get_rom_page()`/`this.get_vram_page()`, which do not exist on `ComputerProfile`, so
+loading an `.e3` snapshot would throw `TypeError`; it now uses `this.memory.get_rom_page()` /
+`get_vram_page()`.
+
+#### P1.4 Duplicated type-check boilerplate — ✅ fixed
+
+The repeated `if (!(x instanceof Y)) throw new Error(...)` block (52 occurrences across 16 modules)
+was replaced with a single `assertInstance(value, Type, message)` helper in `src/utils/assert.js`.
+Error messages are preserved verbatim, so behavior is unchanged.
+
+#### P1.5 ES modules and bundler — ✅
+
+Migrated to ES modules with Vite. This removed the rigid `<script>` ordering in HTML and enabled
+tree-shaking and code splitting. (Supersedes the old ES3-style, manually-ordered script setup.)
+
+#### P1.6 Build system and tooling — ✅ done
+
+`package.json`, ESLint (Flat Config), Prettier and husky/lint-staged are configured, `.editorconfig`
+keeps editors in line, and a GitHub Actions workflow can run all of the checks. Triggering it manually
+(`workflow_dispatch`) is the accepted arrangement, not a leftover - see P2.10.
+
+#### P1.7 Deprecated web APIs — ✅
+
+`webkitImageSmoothingEnabled` replaced with the standard `imageSmoothingEnabled`. `evt.which` was
+first replaced with `evt.keyCode` as a tactical fix and later with `evt.code` (P3.1).
+
+#### P1.8 Typos and license hygiene — ✅
+
+Typos (`'standart'` → `'standard'`, `'Unknow'`/`'Unknownn'` → `'Unknown'`) fixed across the project.
+The `dnd.js` Google/Apache-2.0 header was replaced with the project's GPL-3.0 header; the drag & drop
+implementation is independently written (only standard DOM API usage overlaps with the original
+sample), with a courtesy attribution kept in the README.
+
+**Later** (`7aa178a`) the per-file GPL boilerplate was dropped from all 31 files that carried it, so the
+licence is now recorded in one place: `README.md` (copyright, `GPL-3.0-or-later`, warranty disclaimer,
+third-party assets) plus `package.json` and `LICENSE` — renamed from `gpl-3.0.txt`, because GitHub
+recognises a licence by file name only when it is `LICENSE`, `LICENCE` or `COPYING`. `src/i8080.js`
+keeps its header because it also carries the upstream copyright of Alexander Demin (2012).
+
+The licence text itself was then brought to the current FSF wording: `http` becomes `https` in the three
+links, the old `philosophy/why-not-lgpl` address becomes `licenses/why-not-lgpl`, and the missing final
+newline is added. `LICENSE` is now byte-identical to the canonical copy shipped with the system
+(`/usr/share/common-licenses/GPL-3`); the text carries no trailing whitespace, so no `.editorconfig`
+exception is needed. The third-party licences under `public/assets/` are untouched.
+
+#### P1.9 Grayscale formula in `screen.js` — ✅ (not a bug)
+
+`~~((p & PIXEL_RED_MASK) && GRAYSCALE_RED_LEVEL) + …` uses logical `&&` rather than multiplication. This
+was investigated and confirmed to be an **intentional emulation feature**: it produces a brighter
+image resembling a real PC-01 black-and-white TV. Replacing it with correct weights makes the image
+too dark. The code is kept as is with an explanatory comment; the masks and levels are named after
+the ABGR layout of a `Uint32` `ImageData` pixel so that each level lands on its real channel.
+
 ### P2 — Structural improvements
 
-#### P2.5 Web Worker for CPU emulation — ⏳
+#### P2.1 Game loop: `setTimeout` → `requestAnimationFrame` → `setTimeout` — ✅ done
 
-Move `I8080.run()` into a Web Worker so heavy computation does not block the main thread, improving
-UI responsiveness. Now unblocked: the core is DOM-free (P2.6) and can be instantiated inside a worker
-as is. The remaining work is the message protocol (start/pause/reset, key state, snapshot, frame
-buffer, PCM) and moving `Clock` and the `Screen` pixel buffer across the worker boundary.
+`ComputerProfile` now runs a **single `requestAnimationFrame` loop with a fixed timestep**: it
+accumulates the elapsed time and runs whole emulated frames (`cpu.run(frame_cycles)` every
+`frame_duration` ms), carrying the remainder over to the next animation frame. The three-timer chain
+(`timers.interrupt` / `animation` / `restart`) and `this.timers` are gone — only one
+`animation_frame` handle remains, cancelled on `suspend()`.
+
+Additional hardening: the backlog is capped (`MAX_FRAME_BACKLOG`) to avoid a spiral of death after a
+long stall, `run()` no longer throws when suspended (it is a no-op), and a frame already in flight no
+longer steps the CPU while suspended. Covered by a new `test/computerProfile.test.js` (fake ticker).
+
+**Follow-up:** because the loop now honours `frame_duration` faithfully, `allow_turbo_mode` was
+switched off by default (`src/settings.js`) so the emulator keeps the real PC-01 clock speed
+(20 ms per frame -> 50 frames/s -> 2.24 M cycles/s). Previously the `requestAnimationFrame` inside the
+loop chain throttled the emulator to roughly the display refresh rate, so the turbo flag had no
+visible effect. Turbo still exists (it halves `frame_duration` twice -> 4x) as a future opt-in.
+
+#### P2.2 `Settings` mixes data and DOM — ✅ fixed
+
+`Settings` used to resolve DOM nodes in `init()` (`document.getElementById(...)`) and store them in
+`node` fields, so it could not be instantiated outside a browser. Now:
+- `Settings` is pure, frozen configuration data only (`src/settings.js` no longer touches the DOM and
+  is constructible in Node/tests);
+- a new `DomResolver` (`src/domResolver.js`) is the only place that resolves elements by id, with
+  clear errors when an element is missing;
+- `Viewport` and `DnD` receive their container element explicitly, and the resolver is injected
+  through `Emulator` → `Computer` → `ComputerProfileBuilder` → `ComputerProfile`.
+
+Side effect: the old `init()` mutated the shared nested `DEFAULT_SETTINGS` objects (leaking nodes
+across instances); that is gone.
+
+#### P2.3 Magic numbers and strings — ✅ done
+
+- `memory.js`: the memory maps (80/144/256) and their legacy string aliases are now `MEM_MAP` +
+  `MEM_MAP_ALIASES`; page geometry (`PAGE_SHIFT` / `PAGE_MASK` / `PAGE_SIZE` / `PAGE_OFFSET_MASK`),
+  bank indices and the extended-RAM decoding constants (`EXTENDED_BANK_SHIFT`, `EXTENDED_PAGE_MASK`,
+  `EXTENDED_PAGE_BASE`, `PAGES_PER_BANK_SHIFT`) are named. The 16 copy-pasted
+  `new MemPage({ begin: 0xc000 })` blocks became a loop that pushes four pages per extended bank.
+- `io.js`: the keyboard ports are named (`KEYBOARD_SELECT_PORT` / `KEYBOARD_STATUS_PORT` /
+  `KEYBOARD_DATA_PORT`), plus `EXTENDED_MEMORY_BIT`, `PPI_BASE_PORT`, `PPI_CONTROL_REGISTER` and the
+  i8255A bit set/reset constants (`PPI_MODE_BIT`, `BSR_*`).
+- `keyboard.js`: the opaque `{ mask: 0x… }` literals were already replaced during P3.1.
+- Verified: `get_mem_page_index()` matches the previous implementation over 30,720 input
+  combinations, and the page layouts are 5 / 9 / 21 pages for 80 / 144 / 256 KiB.
+
+#### P2.4 `Memory.transfer()` returns `offset` or `false` — ✅ fixed
+
+`Memory.transfer()` no longer returns `false` for an invalid data type; it throws
+`TypeError('MEMORY: Param DATA must be an Array or a DataView')` and always returns the new offset
+(consistent with the `RangeError`s it already raised for bounds problems).
+
+#### P2.6 Separate UI from emulation logic — ✅ done
+
+The emulation core is now free of the DOM and browser APIs and can be constructed and tested outside
+a browser: `settings`, `config`, `clock`, `i8080`, `io`, `memory`, `rom`, `dump`, `traps`, `storage`,
+`screen` (plain pixel buffer), `keyboard` (pure key state), `beeper` (pure PCM generation).
+
+The browser parts live in dedicated shell components: `DomResolver`, `KeyboardBinding`, `AudioSink`,
+`UiBinding`, `Ticker`, `Viewport`, `Dnd`, `Notify`, `Tape`, plus `Emulator`/`Computer`.
+
+`ComputerProfile` is now the shell coordinator: it no longer uses `document`/`window` directly and
+drives the machine through injected components — timers/`requestAnimationFrame`/`performance` via
+`Ticker`, and the LOAD button via `UiBinding`. (`Notify` remains a shell singleton used to display
+error messages.)
+
+#### P2.7 Screen ↔ Viewport rendering refactor — ✅
+
+Screen previously mixed video-emulation logic with canvas operations. Now:
+- **Screen** is a data generator: `draw()` returns `ImageData` or `null`; it has no `context` and
+  does not take screenshots.
+- **Viewport** is the renderer: `render(image_data)`, screenshot handling, canvas context and
+  smoothing settings.
+- **Profile** coordinates: `screen.draw()` → `viewport.render()`.
+
+Benefits: Screen is testable without a canvas, renderers are swappable (e.g. WebGL), and each
+component has a single responsibility.
+
+#### P2.8 Rendering performance optimizations — ✅
+
+- Precomputed grayscale palette cache (`static cache_grayscale`), removing ~196,608 operations per
+  frame (12 ops/pixel × 16,384 pixels).
+- Conditional `putImageData()`: a `dirty` flag ensures the canvas is only updated when the image
+  actually changed.
+
+#### P2.9 `terminate()` property nulling via split string — ✅ fixed
+
+The `'settings,config,...'.split(',').forEach(...)` teardown in `ComputerProfile.terminate()` was
+replaced with an explicit `PROFILE_DEPENDENCIES` array iterated by a `for...of` loop.
 
 #### P2.10 `.editorconfig` and CI — ✅ done
 
@@ -356,6 +768,184 @@ code and therefore lowers every tone by the same ratio. With the contention in p
 The measurement planned as the first step here was done with the test harness rather than in a headless
 browser: the accesses per frame are charged in `Memory`/`IO` and counted by the tests in
 `test/contention.test.js`.
+
+#### P2.12 Configurable CPU speed (`cpu.speed_factor`) — ✅ done
+
+The emulator ran the CPU at the full nominal clock (2.24 MHz) and felt faster than a real PC-01 (see
+P2.11). The frame rate and the CPU speed are now two separate things: the frame rate belongs to the
+video circuit and stays at 50 Hz, while `cpu.speed_factor` sets how much work the CPU gets done
+within a frame.
+
+- `src/settings.js`: new `cpu.speed_factor` (default `0.6`, ≈ the effective speed of the real
+  machine); `allow_turbo_mode` now multiplies it by 4 (turbo keeps the 50 Hz frame rate). The defaults
+  are `structuredClone`d, so instances no longer share nested objects.
+- `src/config.js`: `frame_duration` stayed nominal, `frame_work_cycles` (the CPU budget per frame) and
+  `effective_clock_speed` (what the CPU really executes) are new; an invalid factor throws
+  `RangeError`.
+- `src/beeper.js`: converts cycles to samples with `effective_clock_speed` and sizes the buffer from
+  `frame_work_cycles`, so the sound stays gapless and a slower machine plays a proportionally lower
+  pitch.
+- `src/computerProfile.js`: the main loop steps the CPU with `frame_work_cycles`.
+- Tests: `Config` frame timing / work budget / turbo / invalid factor, the loop honouring the work
+  budget, and the new `test/beeper.test.js` (the buffer covers a whole frame at any speed, the pitch
+  follows the factor, the frame reaches the sink).
+
+Measured in headless Chrome: the app boots, `Space` starts Moon Tracker (28 777 painted pixels),
+60 rAF/s, no console errors; `k = 1.0` would give 44800 cycles per frame, the default `0.6` gives
+26880 (1.34 MHz, +13.3 ms per frame).
+
+#### P2.13 512×256 video mode and screen blanking (PK-02 upgrade) — ✅ done
+
+The PK-02 add-on board documented in `docs/Lviv PK-02 Upgrade.pdf` carries a latch on port `0xF0`
+and two gates around the pixel shift register of the main board. The latch is the same register the
+emulator already reads for the extended RAM banks (`src/memory.js`), and two of its bits were
+declared in `src/io.js` but never used:
+
+| Bit | Signal | Effect |
+| --- | --- | --- |
+| `0x8` | `512X256` | high-resolution mode |
+| `0x10` | `BLANK-SCR` | screen blanking |
+
+Reconstruction (verified against the schematic and `sch/video.kicad_sch` of the `lvov` repository):
+
+- `D49'` (74153) replaces the shift clock of `D55` (74198) with 10 MHz instead of 5 MHz and feeds
+  `Q7` into the colour demultiplexer input `A0` (`D56` pin 13) instead of `Q3`. Both demultiplexer
+  select inputs are then driven by the same bit, so a dot carries **one** bit and only the first and
+  the last of the four palette colours are reachable. A line still holds 64 bytes and 256 lines —
+  the framebuffer becomes **512×256**, at half the dot width, i.e. the same 4:3 picture.
+- `D2:F` inverts `BLANK-SCR` into `-BLANK-SCR`, which drives the master reset of the shift register
+  (on the stock board that pin is a `no_connect`): every dot is cleared, so the screen shows a flat
+  field of the background colour while the video memory and the CPU keep running.
+
+Implementation: `Screen.set_high_resolution()` allocates the 8-dots-per-byte buffer, `Screen.draw()`
+re-reads the port every frame, maps a byte to 8 dots (bit 7 leftmost) or blanks the whole frame, and
+invalidates its per-byte cache on a mode change. `Viewport.renderScreen()` follows `screen.width` /
+`screen.height` and rebuilds its `ImageData` when they change; `Viewport.dot_aspect_ratio()` halves
+the horizontal stretch in the new mode, so the picture keeps both its aspect ratio and its size on
+screen. Covered by tests in `test/screen.test.js` and `test/viewport.test.js`.
+
+The latch is a register of the PK-02 board, so `Screen` and `Memory` only ever see it under a profile
+that models that board's port `0xF0` device (P2.14): on the serial machine the address selects nothing
+and a write to it is lost, which is why the video modes exist only on the machine with the board,
+which the **Machine** selector of P2.16 provides. The extended RAM bank selected by the same latch
+has been active since P2.27, when the profile moved to the 144 KiB map.
+
+#### P2.14 I/O port decoding: `A5`, the `A7`/`A6` enable and "nothing selected" — ✅ done
+
+The four peripheral blocks are selected by `D28` (74155) from `A5` and `A4`, and the decoder is only
+enabled while `A7` and `A6` are high: `~ROM_OE` goes low when `A15` and `A14` are high, and because
+during an I/O cycle the 8080 puts the 8-bit port address on both halves of the address bus, that is
+the documented trick which decodes `A7`/`A6` without extra gates (`docs/cpu_pio.md` in the `lvov`
+repository).
+
+| Block | Range | Device |
+| --- | --- | --- |
+| `~CS0` | `0xC0..0xCF` | main PPI (D30) |
+| `~CS1` | `0xD0..0xDF` | keyboard PPI, on the keyboard PCB |
+| `~CS2` | `0xE0..0xEF` | `X1` connector — wired to the FDD controller of the Chameleon era, empty on the serial machine |
+| `~CS3` | `0xF0..0xFF` | `X1` connector — the port `0xF0` latch of the PK-02 board (P2.13) |
+
+`A1`/`A0` pick the register inside a PPI and `A2`/`A3` are not decoded at all (`0xC4`, `0xC8` and
+`0xCC` are the same register as `0xC0`).
+
+The emulator instead builds the port index arithmetically, as `PPI_BASE_PORT + (port & mask)`, and
+`io.allow_brief_decoding` picks the mask `0x13` instead of `0x33`, i.e. it drops `A5` altogether:
+`OUT 0xF0` then lands on the keyboard PPI port A (`0xD0`) and `ports[0xF0]` stays 0 forever, although
+`src/memory.js` reads it for the extended RAM banks and `src/screen.js` for the video bits (P2.13).
+Nor does anything check the `A7`/`A6` enable: `IN 00H` reads the main PPI in the emulator, while the
+hardware selects no block at all and leaves the data bus floating.
+
+The flag is not a jumper or a register of the real machine — it is a modelling switch, `true` in
+every profile since the pre-Vite `js/config.js` (commit `b0876bf`) with no item recording where it
+came from. The two address masks it chooses between are two different *wrong* models of the same
+circuit, and `fixed` is the wrong place for the choice: the decoding belongs to the machine model.
+
+**Fix:** decode the four blocks explicitly and drop the flag from both profiles:
+
+- Replace the mask with a `decode_port()` that returns the canonical port index of the selected
+  device, or "no device" — `A7`/`A6` not both high, and the block of `0xE0..0xEF` (nothing is wired
+  to it in this machine), select nothing.
+- "Nothing selected" is a state the emulator does not have yet: a read returns the floating bus
+  (`0xFF`; the same value `IO.restart()` already puts into `ports[MEDIA_PORT]` for "nothing
+  connected") and a write is lost.
+- `0xF0..0xFF` selects the PK-02 latch, and only in a profile that has the board (`io.extended_port_latch`,
+  switched by the **Machine** selector of P2.16); unlike a
+  PPI it is clocked by `~CS3` alone, so `A1`/`A0` do not reach it and all sixteen
+  addresses write the one register. `IN 0F0H` returning the latch is an assumption — the output
+  enable of the `8282` is not visible in the scanned sheet (`docs/Lviv PK-02 Upgrade.pdf`), which
+  only shows the latch clocked by the write strobe.
+- Keep the read of a write-only PPI control register as it is (it returns 0 rather than the floating
+  bus): that is P2.15, and the two behaviour changes should not travel in one commit. (P2.15
+  has since changed the read of that register to the floating bus.)
+
+Snapshots need no format change. `Storage.get_state()` reads all 256 ports through `IO.input()` and
+`Storage.set_snapshot()` replays them through `IO.output()`, and the strict decoding turns that pair
+into exactly the right thing: a read of an address that selects nothing answers the floating bus and
+a write to it is lost, so a dump carries the state of the devices the machine has — the `0xF0` latch
+of the upgraded machine included — and the filler an older `.sav` keeps in the unused cells cannot
+reach them. The old mask did the opposite: the `0xFF` filler of `0xE0..0xEF` folded onto
+`0xC0..0xD3` and overwrote the real registers of the machine, which is why the palette had to be
+patched back to its default on every load.
+
+**Implementation:** `src/io.js` (`decode_port()`, `BLOCK_ENABLE_MASK`, `BLOCK_SELECT_MASK`,
+`REGISTER_MASK`, `FLOATING_BUS`, `NO_DEVICE` and comments citing `docs/cpu_pio.md`), `src/config.js`
+(`io.extended_port_latch` replaces `io.allow_brief_decoding`), `test/config.test.js`, six cases in
+`test/io.test.js` (the block table, the `A2`/`A3` mirrors, nothing selected, the latch absent on the
+serial machine and present on the upgraded one, `OUT 0F0H` no longer reaching `0xD0`, the bit
+set/reset register through a mirror), two integration cases in `test/screen.test.js` (`OUT 0F0H`
+switching the video mode of P2.13 on the upgraded machine, and being lost on the serial one) and two
+in `test/storage.test.js` (a snapshot round-trip of the latch, the palette workaround).
+`src/storage.js` only gained a comment.
+
+Verified against the build without the change by running both bundled dumps (`mtrack`, `aerco1`)
+through the real `ComputerProfile` for 360 frames and hashing the memory, the video memory, the
+screen and the CPU state: identical, byte for byte. The only visible difference is the answer of
+`IN 0F0H` — the floating bus now, instead of the keyboard register the old mask folded it onto — and
+the snapshot, which stores the floating bus in the cells that select nothing.
+
+#### P2.15 Reads of the write-only registers return the floating bus — ✅ done
+
+`IO.input()` answered `0` for the control register of a PPI (`0xC3`, `0xD3` and their `A2`/`A3`
+mirrors). The i8255A control word register really is write-only - the datasheet only forbids the
+read - but the chip leaves the data bus **undriven** during such a cycle, and a device that does
+not drive the bus is not a device that drives zeroes: with nothing pulling the lines, the TTL
+inputs read high.
+
+**Fixed:** `IO.read_port()` answers `FLOATING_BUS` (`0xFF`) for that register, the same value the
+undecoded addresses of P2.14 answer with. The real machine was not measured directly: neither
+`docs/*.md` of the hardware repository nor the forum thread says anything about what an unread
+register drives, so a test ROM on real hardware (`tests/01_hello_pio.asm` in the hardware repo) is
+what would settle it.
+
+`Storage.set_snapshot()` keeps its palette workaround - a `.sav` written by an older version
+carries `0xFF` in the whole `0xC0..0xCF` block and the `A2`/`A3` mirrors of those cells overwrite
+the palette with it - and the fix does not touch port `0xC1`, which our model answers with the
+written latch.
+
+**Covered by** `test/io.test.js` (the control registers and their `A2`/`A3` mirrors answer the
+floating bus, while the data registers of the same parts keep answering their latch) and
+`test/storage.test.js` (the palette workaround of an old dump).
+
+#### P2.16 The machine with the upgrades cannot be selected — ✅ done
+
+`src/main.js` always built `new Emulator()`, i.e. the `default` settings and the `pc01_lvov_80`
+profile; the `pc01_lvov_80_fixed` machine was only reachable by constructing the emulator with
+`'standard_fixed'`, or by loading a dump that carries that profile (`Computer.restart(dump.profile)`).
+With the port `0xF0` latch being a property of the upgraded machine (P2.13, P2.14), the 512×256 mode,
+the screen blanking and the extended RAM banks were unreachable in the shipped build.
+
+**Fix:** the page now has a **Machine** selector (`<select id="machine_select">` in
+`.row_machine` above the screen in `index.html`) whose options carry the profile names. `Settings.controls.machine_select` and
+`DomResolver` resolve it like the other controls, `UiBinding` gains an `onMachine()` handler, and
+`ComputerProfile.onMachine()` passes the choice on to the owner of the profile — the machine is not a
+property of the running one, switching rebuilds the whole emulator. `Computer.select_machine()`
+restarts the profile of the chosen model (`restart(profile)`) and resumes it. It boots into the ROM
+*without* replaying the attached dump, because a dump names the machine it was taken from: the two
+bundled dumps come from serial machines and are not replayed after a switch.
+
+Verified in headless Chrome: the selector offers both models, the serial machine boots and paints,
+each switch rebuilds the emulator and paints the new machine, switching back works, and the console
+stays clean.
 
 #### P2.17 The ROM is not mapped in all four banks until the first I/O write — ✅ done
 
@@ -562,546 +1152,6 @@ declared range is rejected), `test/traps.test.js` (BLOAD and CLOAD of a truncate
 throw out of `cpu.run()` and return to BASIC) and `test/computerProfile.test.js` (`load()`
 resolves `false` and notifies for a too-short file, a truncated BLOAD tape, a truncated LVOV
 snapshot and an unknown type). Verified in headless Chrome with `npm run check`.
-
-### P3 — Polish, features and rendering ideas
-
-#### P3.4 Typing and documentation — ⏳
-
-`ARCHITECTURE.md` now documents the module map, the machine lifecycle, the timing model, the
-audio pipeline and the headless core API; `CONTRIBUTING.md` collects the commands, testing, CI
-and commit conventions, and the README keeps only the user-facing material. Still pending: JSDoc
-types for the public interfaces (`Settings`, `Memory`, `I8080`) and screenshots in the README.
-
-#### P3.6 PWA support — ⏳
-
-Add a Service Worker and Web App Manifest for offline use (this is Phase 2 of the Roadmap).
-
-#### P3.7 Dirty rectangle tracking — ⏳
-
-`Screen.draw()` compares every video-memory byte against its per-byte cache and skips the unchanged
-ones, returning `null` when nothing changed. It still scans all video-memory bytes every frame, and
-on any change `Viewport` repaints the whole framebuffer with a full `putImageData`. Track the
-minimal bounding rectangle of changed pixels and update only that region via
-`putImageData(image_data, dirtyX, dirtyY, dirtyX, dirtyY, dirtyWidth, dirtyHeight)`.
-
-Notes for PC-01: resolution 256×256, or 512×256 (131,072 dots) in the PK-02 high-resolution mode;
-video memory stores 4 pixels per byte → 64 bytes per row; the coordinate system is non-standard and
-needs careful handling. **Gain:** largest for text editors, menus and static screens.
-
-#### P3.8 Rendering improvement ideas (candidate list, not a single task)
-
-1. **Dirty rectangle tracking** — see P3.7.
-2. **WebGL rendering** — upload `ImageData` to a WebGL texture, render via a palette shader, add
-   CRT/scanline filters. Gain: 10–100× performance and retro effects.
-3. **Dynamic aspect ratio** — ✅ done: a toolbar button cycles 4:3 (CRT), 1:1 and 16:9 via
-   `Viewport.setAspectRatio(value)` and `screen.aspect_ratio`, naming the ratio a click switches
-   to.
-4. **Scaling interpolation** — choose nearest-neighbor (pixel art), bilinear (smoothed) or a CRT
-   filter via CSS `image-rendering` or WebGL shaders.
-5. **HiDPI/Retina support** — scale the canvas by `window.devicePixelRatio`.
-6. **Color corrections and filters** — brightness/contrast, color temperature, CRT effect
-   (scanlines, bloom), monochrome monitor mode.
-7. **Adaptive scaling to window size** — ✅ done: `fitScale()` picks the largest integer scale that
-   fits the container, driven by a `ResizeObserver` (`screen.auto_scale`). A toolbar button
-   (like LOAD/HELP) switches between the fixed view and the fitted one, naming the mode a click
-   switches to: "FIT" ↔ "2×".
-8. **Fullscreen mode** — Fullscreen API with a toggle button, automatic scaling, ESC to exit.
-9. **Screenshots with metadata** — date/time, loaded program name, current settings; PNG/JPEG/WebP.
-10. **Animations and transitions** — smooth palette/color-mode changes and loading effects.
-11. **Render statistics** — FPS counter, frame render time, dirty-pixel percentage, cache usage.
-12. **Multi-threaded rendering** — OffscreenCanvas + Worker, transferring `ImageData` as a
-    transferable object.
-
-Priority within this list: **P1** dirty rectangle tracking; **P2** HiDPI, fullscreen; **P3** WebGL,
-color filters, animations, statistics.
-
-#### P3.9 Feature backlog (candidate list, not a single task)
-
-- **Gamepad support** (Gamepad API) for joysticks.
-- **Fullscreen mode** (see P3.8.8).
-- **State persistence in localStorage / IndexedDB** — autosave and manual snapshots without the old
-  Chrome file system.
-- **Responsive design** for different screen sizes, including mobile.
-- **Improved audio subsystem** — AudioWorklet instead of `ScriptProcessorNode`/`createBufferSource`;
-  volume control; mute. The 1-bit output is still not band-limited when it is generated, so very fast
-  toggles alias into the audible band: the piezo model of P3.11 makes that less audible, but it cannot
-  undo aliasing that has already happened at the sample rate.
-- **Loading ROM/dumps from the network** (by URL), not only local files.
-- **Snapshot round-trip** — already covered by the tests in P1.1.
-
-#### P3.14 Palette multicolour is not rendered — ⏳
-
-`Screen.draw()` samples the palette **once per frame** (`io.input(PALETTE_PORT) & 0x7f`) and
-renders the whole frame with it, so a program that rewrites port `0xC1` while the raster
-runs gets no effect. On the real machine it does: the video demultiplexer is fed from PB[6..0]
-as they stand when the byte reaches it, so fast palette writes paint coloured raster bands,
-and the same register's PB7 makes the emitter squeak while they are drawn. The thread
-(P2.17's source) has DDp's recordings and a test ROM (`palette_beep`) and concludes that
-even Emu80 reproduces it only "to within 4 pixels": a palette *знакоместо* is 4 pixels wide
-and shifted one pixel against the video *знакоместо*. Reproducing it faithfully means
-knowing where in the frame each palette write lands, i.e. the per-cycle timeline of the
-video fetch, which is the model P2.20 approaches only statistically. The sound half already
-works: `IO.updateSound()` recomputes the level on every port write (`P3.12`).
-
-#### P3.15 RAM content at power-on — ⏳
-
-`MemPage.init()` fills RAM with zeroes, and the thread argues the ROM does not clear all of
-it: DDp's `lvov_initial_memory_state` dump of a freshly powered machine was proposed as a
-better initial state (a game that sweeps memory would see it). The thread itself does not
-settle the question - it also notes that the video memory *is* cleared at power-on - so this
-is a "check against the dump first" item, not a change to make.
-
----
-
-## Key risks
-
-| Risk | Impact | Mitigation |
-| --- | --- | --- |
-| Async ROM/Dump loading breaks initialization order | High | Careful `async/await` chain design; show a loading screen |
-| AudioContext requires a user gesture | Medium | Add a splash screen with a "Start" button, or activate on first click |
-| `chrome.fileSystem` → File API: loss of write capability | Medium | Use `<a download>` + Blob URL for saving |
-| Hotkeys intercepted by the browser (Ctrl+P, Ctrl+S) | Low | Use `evt.preventDefault()` — already done in `keyboard.js` |
-| Large dump size (~2 MB) on first load | Medium (until PWA) | gzip compression on the server; lazy-load dumps on demand |
-
----
-
-## Recommended next steps
-
-1. **Add PWA support** (Phase 2 / P3.6) — the last migration phase: Service Worker, Web App
-   Manifest, caching of `data/*.bin`.
-2. **Extend the test suite** — an 8080 Exerciser ROM as a CPU oracle, snapshot fixtures; the `io.js`
-   test now exists (`test/io.test.js`).
-3. **Add the JSDoc types** (P3.4) — `ARCHITECTURE.md` and `CONTRIBUTING.md` now exist, but the
-   public interfaces (`Settings`, `Memory`, `I8080`) are still untyped and the README still lacks
-   screenshots.
-4. Work on the structural leftovers when the code is touched anyway: Web Worker (P2.5),
-   dirty rectangles (P3.7), the remaining rendering ideas (P3.8).
-
-The open tasks are **P2.5, P3.4 (JSDoc and screenshots), P3.6, P3.7 and P3.14–P3.15**.
-Everything else in the backlog is either done (see [Completed](#completed)) or a candidate
-list (P3.8, P3.9).
-
-The sound work needs one thing from outside the repository: a recording of a real PC-01 (see P3.10 and
-P3.11) - without it the emitter model cannot be checked against the hardware, and the video/RAM
-contention of P2.11 rests on the documented pattern rather than on a measurement of a real machine.
-
----
-
-## Completed
-
-Items below are done; they are kept for reference.
-
-### P0 — Critical bugs and hidden coupling
-
-#### P0.1 Event-listener leaks in `computerProfile.js` and `keyboard.js` — ✅ fixed
-
-`initAsync()` registered a `document`-level listener (`ui:click:load_button`) with an anonymous
-arrow function and never removed it. `terminate()` tried to clean up via
-`this.local_load_button_handler`, but that field was **never assigned** (dead code), so every
-`restart()` (dump/profile switch) leaked listeners and caused duplicate firings. `keyboard.js` had
-the same leak: `keydown`/`keyup` listeners on `document` were never removed.
-
-**Fix:** both classes now group their listeners with an `AbortController` and remove them in
-`terminate()` via `abort()`; the dead branch was deleted and `ComputerProfile.terminate()` calls
-`keyboard.terminate()`.
-
-#### P0.2 Static `I8080` cycle counters couple CPU ↔ Beeper — ✅ fixed
-
-`I8080.total_cpu_cycles` and `I8080.start_frame` were mutable static class fields; `Beeper.process()`
-read them directly, creating an implicit cross-module dependency through shared mutable class state
-(untestable in isolation, and it made Beeper depend on the CPU's internal cycle accounting).
-
-**Fix:** a shared `Clock` (`src/clock.js`) is injected into both `I8080` and `Beeper`; the static
-fields were removed and the circular `i8080 → io → beeper → i8080` import was broken.
-
-#### P0.3 Global variable `result` in `screen.js` — ✅ fixed
-
-`result = 0;` created an implicit global. **Fix:** localized with `let` during the JS modernization.
-
-#### P0.4 XSS in `notify.js` — ✅ fixed
-
-`this.node.firstChild.innerHTML = message;` assigned user-controlled text (e.g. a file name) via
-`innerHTML`. **Fix:** replaced with `textContent`.
-
-#### P0.5 Memory bank decoding bug (`memory.js:263`) — ✅ fixed (March 2026)
-
-The condition tested `io.EXTENDED_MODE_PORT` (the constant `0xF0`) against `0x04`, which is always
-`0`, so the branch never ran. **Fix:** `io.ports[io.EXTENDED_MODE_PORT]`.
-
-#### P0.6 Deprecated APIs in `tape.js` — ✅ fixed
-
-`FileError.QUOTA_EXCEEDED_ERR` and `webkitRequestFileSystem` were used. **Fix:** `tape.js` was
-rewritten during the module migration to use `Blob` and `URL.createObjectURL`.
-
-#### P0.7 Huge inline data files — ✅ fixed
-
-`dump.js` held **2.18 MB** (41,203 lines) and `rom.js` **125 KB** (2,127 lines) of binary data as JS
-arrays, slowing parsing and inflating memory. **Fix:** data moved to `public/data/*.bin` and loaded
-via `fetch()`.
-
-#### P0.8 Chrome Packaged App deprecated — ✅ resolved by Phase 1
-
-Manifest v2 Chrome Packaged Apps were removed from Chrome in 2024. **Fix:** migrated to a Vite SPA
-(see the Roadmap).
-
-#### P0.9 `validateFileHeader()` rejected every user-selected file — ✅ fixed
-
-The check decoded `magicString.length - 1` bytes and compared them with the full magic, so it was
-**always false**: every `.sav`/`.e3` file picked through LOAD or drag & drop was answered with
-"Invalid file structure." The regression came from `01d31b3` ("Extract storage logic to separate
-class"); the original inline check compared exactly 16 (`LVOV/DUMP/2.0/H+`) and 13
-(`Emulator 3000`) bytes. The function now compares the full magic and returns `false` for a file
-shorter than it. Covered by `test/fileFormat.test.js`.
-
-### P1 — Highest maintainability impact
-
-#### P1.1 No tests (largest gap) and no `test` script — ✅ fixed
-
-Added Vitest (`npm test` / `npm run test:watch`) and a headless suite, grown since (the current
-coverage is in section 3.4). They run without a DOM against the decoupled core, using a shared
-`test/helpers.js` (`createCore()`):
-- `i8080` — instruction execution: immediates, register moves, arithmetic flags, `JMP`, `CALL`/`RET`,
-  `PUSH`/`POP`, `run()` frame stepping, halt, plus the opcode-fetch/trap contract (P3.5);
-- `Memory` — RAM read/write, ROM write protection, `restart()`, `transfer()` (Array/DataView, bounds,
-  unsupported type), `get_state()` size, video-memory page;
-- `Storage` — snapshot size and `get_snapshot()` ↔ `set_snapshot()` round-trip, `.e3` load, rejects;
-- `Screen` — `parse_color` and color caches, palette index range, `draw()` dirty tracking;
-- `Keyboard` / `KeyboardBinding` — key matrix and the `evt.code` mapping;
-- `ComputerProfile` — the fixed-timestep loop via a fake ticker, including the real PC-01 clock speed;
-- `validateFileHeader` — the magic-string checks of the LVOV/DUMP and "Emulator 3000" headers;
-- `Viewport` — `fitScale()` integer fitting (aspect ratio, limiting dimension, minimum scale) and
-  aspect-ratio preset normalization;
-- `UiBinding` — aspect-ratio and auto-scale control forwarding plus `terminate()` (EventTarget mocks);
-- `Clock`, `Config`.
-
-The full 8080 Exerciser ROM remains a possible future oracle for exhaustive CPU coverage.
-
-#### P1.3 `Storage` methods invoked via `.call(this)` — ✅ fixed
-
-`Storage` is now an instance service with injected dependencies (`new Storage(cpu, memory, io)`)
-instead of a set of static methods driven through `.call(this)`. `ComputerProfile` receives it via DI
-and delegates (`this.storage.get_snapshot()`). This also fixed a latent bug: `set_e3_snapshot()`
-called `this.get_rom_page()`/`this.get_vram_page()`, which do not exist on `ComputerProfile`, so
-loading an `.e3` snapshot would throw `TypeError`; it now uses `this.memory.get_rom_page()` /
-`get_vram_page()`.
-
-#### P1.4 Duplicated type-check boilerplate — ✅ fixed
-
-The repeated `if (!(x instanceof Y)) throw new Error(...)` block (52 occurrences across 16 modules)
-was replaced with a single `assertInstance(value, Type, message)` helper in `src/utils/assert.js`.
-Error messages are preserved verbatim, so behavior is unchanged.
-
-#### P1.5 ES modules and bundler — ✅
-
-Migrated to ES modules with Vite. This removed the rigid `<script>` ordering in HTML and enabled
-tree-shaking and code splitting. (Supersedes the old ES3-style, manually-ordered script setup.)
-
-#### P1.6 Build system and tooling — ✅ (partial)
-
-`package.json`, ESLint (Flat Config), Prettier and husky/lint-staged are configured, `.editorconfig`
-keeps editors in line, and a GitHub Actions workflow can run all of the checks (by hand for now, see P2.10).
-
-#### P1.7 Deprecated web APIs — ✅
-
-`webkitImageSmoothingEnabled` replaced with the standard `imageSmoothingEnabled`. `evt.which` was
-first replaced with `evt.keyCode` as a tactical fix and later with `evt.code` (P3.1).
-
-#### P1.8 Typos and license hygiene — ✅
-
-Typos (`'standart'` → `'standard'`, `'Unknow'`/`'Unknownn'` → `'Unknown'`) fixed across the project.
-The `dnd.js` Google/Apache-2.0 header was replaced with the project's GPL-3.0 header; the drag & drop
-implementation is independently written (only standard DOM API usage overlaps with the original
-sample), with a courtesy attribution kept in the README.
-
-**Later** (`7aa178a`) the per-file GPL boilerplate was dropped from all 31 files that carried it, so the
-licence is now recorded in one place: `README.md` (copyright, `GPL-3.0-or-later`, warranty disclaimer,
-third-party assets) plus `package.json` and `LICENSE` — renamed from `gpl-3.0.txt`, because GitHub
-recognises a licence by file name only when it is `LICENSE`, `LICENCE` or `COPYING`. `src/i8080.js`
-keeps its header because it also carries the upstream copyright of Alexander Demin (2012).
-
-The licence text itself was then brought to the current FSF wording: `http` becomes `https` in the three
-links, the old `philosophy/why-not-lgpl` address becomes `licenses/why-not-lgpl`, and the missing final
-newline is added. `LICENSE` is now byte-identical to the canonical copy shipped with the system
-(`/usr/share/common-licenses/GPL-3`); the text carries no trailing whitespace, so no `.editorconfig`
-exception is needed. The third-party licences under `public/assets/` are untouched.
-
-#### P1.9 Grayscale formula in `screen.js` — ✅ (not a bug)
-
-`~~((p & PIXEL_RED_MASK) && GRAYSCALE_RED_LEVEL) + …` uses logical `&&` rather than multiplication. This
-was investigated and confirmed to be an **intentional emulation feature**: it produces a brighter
-image resembling a real PC-01 black-and-white TV. Replacing it with correct weights makes the image
-too dark. The code is kept as is with an explanatory comment; the masks and levels are named after
-the ABGR layout of a `Uint32` `ImageData` pixel so that each level lands on its real channel.
-
-### P2 — Structural improvements
-
-#### P2.1 Game loop: `setTimeout` → `requestAnimationFrame` → `setTimeout` — ✅ done
-
-`ComputerProfile` now runs a **single `requestAnimationFrame` loop with a fixed timestep**: it
-accumulates the elapsed time and runs whole emulated frames (`cpu.run(frame_cycles)` every
-`frame_duration` ms), carrying the remainder over to the next animation frame. The three-timer chain
-(`timers.interrupt` / `animation` / `restart`) and `this.timers` are gone — only one
-`animation_frame` handle remains, cancelled on `suspend()`.
-
-Additional hardening: the backlog is capped (`MAX_FRAME_BACKLOG`) to avoid a spiral of death after a
-long stall, `run()` no longer throws when suspended (it is a no-op), and a frame already in flight no
-longer steps the CPU while suspended. Covered by a new `test/computerProfile.test.js` (fake ticker).
-
-**Follow-up:** because the loop now honours `frame_duration` faithfully, `allow_turbo_mode` was
-switched off by default (`src/settings.js`) so the emulator keeps the real PC-01 clock speed
-(20 ms per frame -> 50 frames/s -> 2.24 M cycles/s). Previously the `requestAnimationFrame` inside the
-loop chain throttled the emulator to roughly the display refresh rate, so the turbo flag had no
-visible effect. Turbo still exists (it halves `frame_duration` twice -> 4x) as a future opt-in.
-
-#### P2.2 `Settings` mixes data and DOM — ✅ fixed
-
-`Settings` used to resolve DOM nodes in `init()` (`document.getElementById(...)`) and store them in
-`node` fields, so it could not be instantiated outside a browser. Now:
-- `Settings` is pure, frozen configuration data only (`src/settings.js` no longer touches the DOM and
-  is constructible in Node/tests);
-- a new `DomResolver` (`src/domResolver.js`) is the only place that resolves elements by id, with
-  clear errors when an element is missing;
-- `Viewport` and `DnD` receive their container element explicitly, and the resolver is injected
-  through `Emulator` → `Computer` → `ComputerProfileBuilder` → `ComputerProfile`.
-
-Side effect: the old `init()` mutated the shared nested `DEFAULT_SETTINGS` objects (leaking nodes
-across instances); that is gone.
-
-#### P2.3 Magic numbers and strings — ✅ done
-
-- `memory.js`: the memory maps (80/144/256) and their legacy string aliases are now `MEM_MAP` +
-  `MEM_MAP_ALIASES`; page geometry (`PAGE_SHIFT` / `PAGE_MASK` / `PAGE_SIZE` / `PAGE_OFFSET_MASK`),
-  bank indices and the extended-RAM decoding constants (`EXTENDED_BANK_SHIFT`, `EXTENDED_PAGE_MASK`,
-  `EXTENDED_PAGE_BASE`, `PAGES_PER_BANK_SHIFT`) are named. The 16 copy-pasted
-  `new MemPage({ begin: 0xc000 })` blocks became a loop that pushes four pages per extended bank.
-- `io.js`: the keyboard ports are named (`KEYBOARD_SELECT_PORT` / `KEYBOARD_STATUS_PORT` /
-  `KEYBOARD_DATA_PORT`), plus `EXTENDED_MEMORY_BIT`, `PPI_BASE_PORT`, `PPI_CONTROL_REGISTER` and the
-  i8255A bit set/reset constants (`PPI_MODE_BIT`, `BSR_*`).
-- `keyboard.js`: the opaque `{ mask: 0x… }` literals were already replaced during P3.1.
-- Verified: `get_mem_page_index()` matches the previous implementation over 30,720 input
-  combinations, and the page layouts are 5 / 9 / 21 pages for 80 / 144 / 256 KiB.
-
-#### P2.4 `Memory.transfer()` returns `offset` or `false` — ✅ fixed
-
-`Memory.transfer()` no longer returns `false` for an invalid data type; it throws
-`TypeError('MEMORY: Param DATA must be an Array or a DataView')` and always returns the new offset
-(consistent with the `RangeError`s it already raised for bounds problems).
-
-#### P2.6 Separate UI from emulation logic — ✅ done
-
-The emulation core is now free of the DOM and browser APIs and can be constructed and tested outside
-a browser: `settings`, `config`, `clock`, `i8080`, `io`, `memory`, `rom`, `dump`, `traps`, `storage`,
-`screen` (plain pixel buffer), `keyboard` (pure key state), `beeper` (pure PCM generation).
-
-The browser parts live in dedicated shell components: `DomResolver`, `KeyboardBinding`, `AudioSink`,
-`UiBinding`, `Ticker`, `Viewport`, `Dnd`, `Notify`, `Tape`, plus `Emulator`/`Computer`.
-
-`ComputerProfile` is now the shell coordinator: it no longer uses `document`/`window` directly and
-drives the machine through injected components — timers/`requestAnimationFrame`/`performance` via
-`Ticker`, and the LOAD button via `UiBinding`. (`Notify` remains a shell singleton used to display
-error messages.)
-
-#### P2.7 Screen ↔ Viewport rendering refactor — ✅
-
-Screen previously mixed video-emulation logic with canvas operations. Now:
-- **Screen** is a data generator: `draw()` returns `ImageData` or `null`; it has no `context` and
-  does not take screenshots.
-- **Viewport** is the renderer: `render(image_data)`, screenshot handling, canvas context and
-  smoothing settings.
-- **Profile** coordinates: `screen.draw()` → `viewport.render()`.
-
-Benefits: Screen is testable without a canvas, renderers are swappable (e.g. WebGL), and each
-component has a single responsibility.
-
-#### P2.8 Rendering performance optimizations — ✅
-
-- Precomputed grayscale palette cache (`static cache_grayscale`), removing ~196,608 operations per
-  frame (12 ops/pixel × 16,384 pixels).
-- Conditional `putImageData()`: a `dirty` flag ensures the canvas is only updated when the image
-  actually changed.
-
-#### P2.9 `terminate()` property nulling via split string — ✅ fixed
-
-The `'settings,config,...'.split(',').forEach(...)` teardown in `ComputerProfile.terminate()` was
-replaced with an explicit `PROFILE_DEPENDENCIES` array iterated by a `for...of` loop.
-
-#### P2.12 Configurable CPU speed (`cpu.speed_factor`) — ✅ done
-
-The emulator ran the CPU at the full nominal clock (2.24 MHz) and felt faster than a real PC-01 (see
-P2.11). The frame rate and the CPU speed are now two separate things: the frame rate belongs to the
-video circuit and stays at 50 Hz, while `cpu.speed_factor` sets how much work the CPU gets done
-within a frame.
-
-- `src/settings.js`: new `cpu.speed_factor` (default `0.6`, ≈ the effective speed of the real
-  machine); `allow_turbo_mode` now multiplies it by 4 (turbo keeps the 50 Hz frame rate). The defaults
-  are `structuredClone`d, so instances no longer share nested objects.
-- `src/config.js`: `frame_duration` stayed nominal, `frame_work_cycles` (the CPU budget per frame) and
-  `effective_clock_speed` (what the CPU really executes) are new; an invalid factor throws
-  `RangeError`.
-- `src/beeper.js`: converts cycles to samples with `effective_clock_speed` and sizes the buffer from
-  `frame_work_cycles`, so the sound stays gapless and a slower machine plays a proportionally lower
-  pitch.
-- `src/computerProfile.js`: the main loop steps the CPU with `frame_work_cycles`.
-- Tests: `Config` frame timing / work budget / turbo / invalid factor, the loop honouring the work
-  budget, and the new `test/beeper.test.js` (the buffer covers a whole frame at any speed, the pitch
-  follows the factor, the frame reaches the sink).
-
-Measured in headless Chrome: the app boots, `Space` starts Moon Tracker (28 777 painted pixels),
-60 rAF/s, no console errors; `k = 1.0` would give 44800 cycles per frame, the default `0.6` gives
-26880 (1.34 MHz, +13.3 ms per frame).
-
-#### P2.13 512×256 video mode and screen blanking (PK-02 upgrade) — ✅ done
-
-The PK-02 add-on board documented in `docs/Lviv PK-02 Upgrade.pdf` carries a latch on port `0xF0`
-and two gates around the pixel shift register of the main board. The latch is the same register the
-emulator already reads for the extended RAM banks (`src/memory.js`), and two of its bits were
-declared in `src/io.js` but never used:
-
-| Bit | Signal | Effect |
-| --- | --- | --- |
-| `0x8` | `512X256` | high-resolution mode |
-| `0x10` | `BLANK-SCR` | screen blanking |
-
-Reconstruction (verified against the schematic and `sch/video.kicad_sch` of the `lvov` repository):
-
-- `D49'` (74153) replaces the shift clock of `D55` (74198) with 10 MHz instead of 5 MHz and feeds
-  `Q7` into the colour demultiplexer input `A0` (`D56` pin 13) instead of `Q3`. Both demultiplexer
-  select inputs are then driven by the same bit, so a dot carries **one** bit and only the first and
-  the last of the four palette colours are reachable. A line still holds 64 bytes and 256 lines —
-  the framebuffer becomes **512×256**, at half the dot width, i.e. the same 4:3 picture.
-- `D2:F` inverts `BLANK-SCR` into `-BLANK-SCR`, which drives the master reset of the shift register
-  (on the stock board that pin is a `no_connect`): every dot is cleared, so the screen shows a flat
-  field of the background colour while the video memory and the CPU keep running.
-
-Implementation: `Screen.set_high_resolution()` allocates the 8-dots-per-byte buffer, `Screen.draw()`
-re-reads the port every frame, maps a byte to 8 dots (bit 7 leftmost) or blanks the whole frame, and
-invalidates its per-byte cache on a mode change. `Viewport.renderScreen()` follows `screen.width` /
-`screen.height` and rebuilds its `ImageData` when they change; `Viewport.dot_aspect_ratio()` halves
-the horizontal stretch in the new mode, so the picture keeps both its aspect ratio and its size on
-screen. Covered by tests in `test/screen.test.js` and `test/viewport.test.js`.
-
-The latch is a register of the PK-02 board, so `Screen` and `Memory` only ever see it under a profile
-that models that board's port `0xF0` device (P2.14): on the serial machine the address selects nothing
-and a write to it is lost, which is why the video modes exist only on the machine with the board,
-which the **Machine** selector of P2.16 provides. The extended RAM bank selected by the same latch
-has been active since P2.27, when the profile moved to the 144 KiB map.
-
-#### P2.14 I/O port decoding: `A5`, the `A7`/`A6` enable and "nothing selected" — ✅ done
-
-The four peripheral blocks are selected by `D28` (74155) from `A5` and `A4`, and the decoder is only
-enabled while `A7` and `A6` are high: `~ROM_OE` goes low when `A15` and `A14` are high, and because
-during an I/O cycle the 8080 puts the 8-bit port address on both halves of the address bus, that is
-the documented trick which decodes `A7`/`A6` without extra gates (`docs/cpu_pio.md` in the `lvov`
-repository).
-
-| Block | Range | Device |
-| --- | --- | --- |
-| `~CS0` | `0xC0..0xCF` | main PPI (D30) |
-| `~CS1` | `0xD0..0xDF` | keyboard PPI, on the keyboard PCB |
-| `~CS2` | `0xE0..0xEF` | `X1` connector — wired to the FDD controller of the Chameleon era, empty on the serial machine |
-| `~CS3` | `0xF0..0xFF` | `X1` connector — the port `0xF0` latch of the PK-02 board (P2.13) |
-
-`A1`/`A0` pick the register inside a PPI and `A2`/`A3` are not decoded at all (`0xC4`, `0xC8` and
-`0xCC` are the same register as `0xC0`).
-
-The emulator instead builds the port index arithmetically, as `PPI_BASE_PORT + (port & mask)`, and
-`io.allow_brief_decoding` picks the mask `0x13` instead of `0x33`, i.e. it drops `A5` altogether:
-`OUT 0xF0` then lands on the keyboard PPI port A (`0xD0`) and `ports[0xF0]` stays 0 forever, although
-`src/memory.js` reads it for the extended RAM banks and `src/screen.js` for the video bits (P2.13).
-Nor does anything check the `A7`/`A6` enable: `IN 00H` reads the main PPI in the emulator, while the
-hardware selects no block at all and leaves the data bus floating.
-
-The flag is not a jumper or a register of the real machine — it is a modelling switch, `true` in
-every profile since the pre-Vite `js/config.js` (commit `b0876bf`) with no item recording where it
-came from. The two address masks it chooses between are two different *wrong* models of the same
-circuit, and `fixed` is the wrong place for the choice: the decoding belongs to the machine model.
-
-**Fix:** decode the four blocks explicitly and drop the flag from both profiles:
-
-- Replace the mask with a `decode_port()` that returns the canonical port index of the selected
-  device, or "no device" — `A7`/`A6` not both high, and the block of `0xE0..0xEF` (nothing is wired
-  to it in this machine), select nothing.
-- "Nothing selected" is a state the emulator does not have yet: a read returns the floating bus
-  (`0xFF`; the same value `IO.restart()` already puts into `ports[MEDIA_PORT]` for "nothing
-  connected") and a write is lost.
-- `0xF0..0xFF` selects the PK-02 latch, and only in a profile that has the board (`io.extended_port_latch`,
-  switched by the **Machine** selector of P2.16); unlike a
-  PPI it is clocked by `~CS3` alone, so `A1`/`A0` do not reach it and all sixteen
-  addresses write the one register. `IN 0F0H` returning the latch is an assumption — the output
-  enable of the `8282` is not visible in the scanned sheet (`docs/Lviv PK-02 Upgrade.pdf`), which
-  only shows the latch clocked by the write strobe.
-- Keep the read of a write-only PPI control register as it is (it returns 0 rather than the floating
-  bus): that is P2.15, and the two behaviour changes should not travel in one commit. (P2.15
-  has since changed the read of that register to the floating bus.)
-
-Snapshots need no format change. `Storage.get_state()` reads all 256 ports through `IO.input()` and
-`Storage.set_snapshot()` replays them through `IO.output()`, and the strict decoding turns that pair
-into exactly the right thing: a read of an address that selects nothing answers the floating bus and
-a write to it is lost, so a dump carries the state of the devices the machine has — the `0xF0` latch
-of the upgraded machine included — and the filler an older `.sav` keeps in the unused cells cannot
-reach them. The old mask did the opposite: the `0xFF` filler of `0xE0..0xEF` folded onto
-`0xC0..0xD3` and overwrote the real registers of the machine, which is why the palette had to be
-patched back to its default on every load.
-
-**Implementation:** `src/io.js` (`decode_port()`, `BLOCK_ENABLE_MASK`, `BLOCK_SELECT_MASK`,
-`REGISTER_MASK`, `FLOATING_BUS`, `NO_DEVICE` and comments citing `docs/cpu_pio.md`), `src/config.js`
-(`io.extended_port_latch` replaces `io.allow_brief_decoding`), `test/config.test.js`, six cases in
-`test/io.test.js` (the block table, the `A2`/`A3` mirrors, nothing selected, the latch absent on the
-serial machine and present on the upgraded one, `OUT 0F0H` no longer reaching `0xD0`, the bit
-set/reset register through a mirror), two integration cases in `test/screen.test.js` (`OUT 0F0H`
-switching the video mode of P2.13 on the upgraded machine, and being lost on the serial one) and two
-in `test/storage.test.js` (a snapshot round-trip of the latch, the palette workaround).
-`src/storage.js` only gained a comment.
-
-Verified against the build without the change by running both bundled dumps (`mtrack`, `aerco1`)
-through the real `ComputerProfile` for 360 frames and hashing the memory, the video memory, the
-screen and the CPU state: identical, byte for byte. The only visible difference is the answer of
-`IN 0F0H` — the floating bus now, instead of the keyboard register the old mask folded it onto — and
-the snapshot, which stores the floating bus in the cells that select nothing.
-
-#### P2.15 Reads of the write-only registers return the floating bus — ✅ done
-
-`IO.input()` answered `0` for the control register of a PPI (`0xC3`, `0xD3` and their `A2`/`A3`
-mirrors). The i8255A control word register really is write-only - the datasheet only forbids the
-read - but the chip leaves the data bus **undriven** during such a cycle, and a device that does
-not drive the bus is not a device that drives zeroes: with nothing pulling the lines, the TTL
-inputs read high.
-
-**Fixed:** `IO.read_port()` answers `FLOATING_BUS` (`0xFF`) for that register, the same value the
-undecoded addresses of P2.14 answer with. The real machine was not measured directly: neither
-`docs/*.md` of the hardware repository nor the forum thread says anything about what an unread
-register drives, so a test ROM on real hardware (`tests/01_hello_pio.asm` in the hardware repo) is
-what would settle it.
-
-`Storage.set_snapshot()` keeps its palette workaround - a `.sav` written by an older version
-carries `0xFF` in the whole `0xC0..0xCF` block and the `A2`/`A3` mirrors of those cells overwrite
-the palette with it - and the fix does not touch port `0xC1`, which our model answers with the
-written latch.
-
-**Covered by** `test/io.test.js` (the control registers and their `A2`/`A3` mirrors answer the
-floating bus, while the data registers of the same parts keep answering their latch) and
-`test/storage.test.js` (the palette workaround of an old dump).
-
-#### P2.16 The machine with the upgrades cannot be selected — ✅ done
-
-`src/main.js` always built `new Emulator()`, i.e. the `default` settings and the `pc01_lvov_80`
-profile; the `pc01_lvov_80_fixed` machine was only reachable by constructing the emulator with
-`'standard_fixed'`, or by loading a dump that carries that profile (`Computer.restart(dump.profile)`).
-With the port `0xF0` latch being a property of the upgraded machine (P2.13, P2.14), the 512×256 mode,
-the screen blanking and the extended RAM banks were unreachable in the shipped build.
-
-**Fix:** the page now has a **Machine** selector (`<select id="machine_select">` in
-`.row_machine` above the screen in `index.html`) whose options carry the profile names. `Settings.controls.machine_select` and
-`DomResolver` resolve it like the other controls, `UiBinding` gains an `onMachine()` handler, and
-`ComputerProfile.onMachine()` passes the choice on to the owner of the profile — the machine is not a
-property of the running one, switching rebuilds the whole emulator. `Computer.select_machine()`
-restarts the profile of the chosen model (`restart(profile)`) and resumes it. It boots into the ROM
-*without* replaying the attached dump, because a dump names the machine it was taken from: the two
-bundled dumps come from serial machines and are not replayed after a switch.
-
-Verified in headless Chrome: the selector offers both models, the serial machine boots and paints,
-each switch rebuilds the emulator and paints the new machine, switching back works, and the console
-stays clean.
 
 #### P2.22 Keys stick when a modifier changes before keyup — ✅ done
 
@@ -1713,8 +1763,9 @@ rather than hard-coding `'default'`, so the preset reaches `ComputerProfileBuild
 selector still calls `Computer.restart(profile)` and overrides the name for the rest of the session.
 
 **Tests.** `test/config.test.js` (a machine name works as a settings preset and reaches `Config`;
-a typo is rejected) and `test/computer.test.js` (the builder receives `pc01_lvov_80_fixed` for the
-`standard_fixed` preset, `pc01_lvov_80` for the plain name and for the default settings).
+a typo is rejected) and `test/computer.test.js` (the builder receives `standard_fixed` for the
+`standard_fixed` preset, `standard_extended` for the extended profile name and `standard` for the
+default settings).
 
 #### P3.22 Ctrl+S without a tape drive fails silently — ✅ done
 

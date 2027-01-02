@@ -40,8 +40,8 @@ src/
   memory.js io.js             memory paging and I/O ports
   contention.js               video/RAM wait states
   rom.js dump.js              ROM images and bundled dumps
-  storage.js traps.js         snapshots, BLOAD/CLOAD traps and the
-  tapeEntry.js                entry state a trap starts from
+  storage.js traps.js         snapshots and BLOAD/CLOAD traps; tapeEntry.js
+  tapeEntry.js                holds the entry state a trap starts from
   screen.js viewport.js       pixel buffer and the canvas view
   beeper.js audioSink.js      the 1-bit emitter and the Web Audio output
   keyboard.js                 the PC-01 key matrix and its
@@ -60,7 +60,9 @@ scripts/                      standalone Node .mjs tools
 
 1. `main.js` creates the emulator and binds the DOM.
 2. `emulator.js` and `computer.js` own the machine: ROM/dump loading is async and
-   order-sensitive, and a loading screen guards initialization.
+   order-sensitive, and initialization is a single awaited chain (`Emulator.initAsync` →
+   `Computer.initAsync` → `ComputerProfile.initAsync`). There is no loading screen - nothing
+   renders until the chain resolves.
 3. `computerProfileBuilder.buildStandard()` constructs the whole machine. Components are passed
    in, not imported as singletons, so a test can substitute a fake sink or a different clock.
 4. `computerProfile.js` runs the main loop, coordinates snapshots and the UI, and tears the
@@ -73,8 +75,11 @@ Two conventions keep the wiring safe:
 
 - **One shared `Clock`.** `I8080` and `Beeper` share an injected `Clock` (`src/clock.js`)
   instead of static cycle counters. Do not reintroduce cross-module mutable static state.
-- **Listeners are grouped with an `AbortController`** and removed in `terminate()`. Follow that
-  pattern for anything attached to `document`/`window`.
+- **Profile listeners die with the profile; page listeners do not.** `KeyboardBinding` and
+  `UiBinding` group their listeners in an `AbortController` and the DnD handlers are removed
+  manually, all in `terminate()`. The listeners `emulator.js` and `main.js` attach to `document`
+  are never removed - they live as long as the page, which is fine for an emulator created once
+  (tracked as `lviv-42h` in CODE_REVIEW.md P3.33).
 
 ## Timing model
 
@@ -146,7 +151,8 @@ framebuffer is 65,536 pixels in 256×256 mode and 131,072 pixels in 512×256 mod
   BLOAD/CLOAD images; `traps.js` intercepts the ROM entry points (`0xDD94`, `0xE50B`, `0xE55E`),
   suspends the CPU, loads the file asynchronously and resumes from the entry state in
   `tapeEntry.js`.
-- ROM/dump loading is async and order-sensitive; a loading screen guards initialization.
+- ROM/dump loading is async and order-sensitive; initialization is a single awaited chain with
+  no loading screen (see Lifecycle).
 - `AudioContext` needs a user gesture to start; do not assume sound plays before interaction.
 
 ## Headless core API
@@ -171,12 +177,17 @@ test-friendly approximation: `wait_states: false` (no contention) and `frame: '5
 Set `wait_states: true` for the video/RAM contention and `frame: '48.83hz'` for the frame the
 video circuit actually produces; together they give the hardware-faithful machine. The returned
 components (`cpu`, `memory`, `io`, `keyboard`, `screen`, …) are documented in the file.
+Snapshots use the 80 KiB memory map: the extended RAM banks of `standard_extended` are not saved
+yet (CODE_REVIEW.md P3.33, `lviv-4y4`), and `get_snapshot()` returns a plain `Array` to wrap in a
+`DataView` as shown above.
 
 ## Configuration and tunables
 
 Tunables live in `src/settings.js` (`DEFAULT_SETTINGS`), documented inline together with the
-`CODE_REVIEW.md` item they come from. `Settings` deep-clones and freezes each instance; `Config`
-layers a named hardware profile on top.
+`CODE_REVIEW.md` item they come from. `Settings` deep-clones each instance and freezes the
+instance itself; the nested sections stay mutable, which the `Config`/`set_frame()` machinery
+relies on. Whether to deep-freeze is an open decision (`lviv-egc`). `Config` layers a named
+hardware profile on top.
 
 ## Third-party code
 

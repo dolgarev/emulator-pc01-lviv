@@ -90,6 +90,7 @@ each open P-item has a bead carrying the P-ID, claimed before work and closed wh
   unmodified apart from a provenance header and the ESM export; replace it from upstream rather than
   editing it. `src/i8080.js` is the PC-01 wrapper around it — keep its behaviour byte-exact.
 - **`AudioContext` needs a user gesture**; do not assume sound plays before interaction.
-- **ROM/dump loading is async and order-sensitive**; a loading screen guards initialization.
+- **ROM/dump loading is async and order-sensitive**; initialization is a single awaited chain
+  (`Emulator.initAsync` → `Computer.initAsync` → `ComputerProfile.initAsync`) with no loading screen.
 - The 256×256 framebuffer has non-square pixels; `screen.aspect_ratio: '4:3'` is the faithful
   default, not 1:1.
