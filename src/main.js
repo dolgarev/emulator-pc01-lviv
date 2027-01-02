@@ -6,18 +6,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   await emulator.initAsync();
   emulator.run();
 
-  // Modern browsers require user interaction to resume audio
+  // Modern browsers require user interaction to resume audio. The activator
+  // removes both listeners on the first gesture so it cannot run twice.
   const audioActivator = function () {
-    console.log('MAIN: User interaction detected, activating sound...');
+    document.removeEventListener('click', audioActivator);
+    document.removeEventListener('keydown', audioActivator);
+
     const context = AudioSink.activate();
-    if (context) {
-      if (context.state === 'suspended') {
-        context.resume().then(() => {
-          console.log('MAIN: AudioContext resumed. New state:', context.state);
-        });
-      } else {
-        console.log('MAIN: AudioContext already active. State:', context.state);
-      }
+    if (context?.state === 'suspended') {
+      context.resume().catch((error) => {
+        console.error('MAIN: AudioContext resume failed', error);
+      });
     }
   };
 

@@ -19,26 +19,27 @@ export class Emulator {
   }
 
   init() {
-    if (this.dom.help_button) {
-      const node = document.getElementById(this.dom.help_button.dataset.target);
-      const clickOnHelpButtonHandler = () => {
-        node.classList.add('lightbox_show');
+    if (!this.dom.help_button) return;
 
-        const clickOnCloseButtonHanlder = (e) => {
-          if (e.target.dataset.action === 'close') {
-            node.classList.remove('lightbox_show');
-            node.removeEventListener('click', clickOnCloseButtonHanlder);
-          }
-        };
-        node.addEventListener('click', clickOnCloseButtonHanlder);
-      };
-      document.addEventListener('ui:click:help_button', clickOnHelpButtonHandler);
+    const node = document.getElementById(this.dom.help_button.dataset.target);
+    if (!node) return;
 
-      this.dom.help_button.addEventListener('click', (e) => {
-        e.preventDefault();
-        document.dispatchEvent(new CustomEvent('ui:click:help_button'));
-      });
-    }
+    const clickOnCloseButtonHandler = (e) => {
+      if (e.target.dataset.action === 'close') {
+        node.classList.remove('lightbox_show');
+      }
+    };
+    node.addEventListener('click', clickOnCloseButtonHandler);
+
+    const clickOnHelpButtonHandler = () => {
+      node.classList.add('lightbox_show');
+    };
+    document.addEventListener('ui:click:help_button', clickOnHelpButtonHandler);
+
+    this.dom.help_button.addEventListener('click', (e) => {
+      e.preventDefault();
+      document.dispatchEvent(new CustomEvent('ui:click:help_button'));
+    });
   }
 
   run() {

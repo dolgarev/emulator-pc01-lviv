@@ -30,7 +30,7 @@ export class Computer {
     // Build the profile through ComputerProfileBuilder
     this.profile = ComputerProfileBuilder.createStandard(
       this.settings,
-      this.profile_name === '*' ? undefined : this.profile_name,
+      this.profile_name,
       this.dom
     );
     this.profile.onMachine((machine) => this.select_machine(machine));
