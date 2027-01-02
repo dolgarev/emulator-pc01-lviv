@@ -4,12 +4,16 @@
 //                                 [--frame <name>] [--no-wait-states]
 //
 // The core comes from src/core.js (the public headless API, P3.17), so this drives the same
-// components the tests do. Every
-// buffer the beeper hands to the sink is recorded with the wall clock of the animation frame
-// that produced it, and the output is the sum of those buffers placed where they are handed
-// over - which is what the sink does with source.start(0). The metrics printed are the ones
-// used in the sound work (CODE_REVIEW.md, P3.10/P3.11): frames per second, instructions per
-// frame, note frequencies, overlap, level and how much of the audio actually sounds.
+// components the tests do. Every buffer the beeper hands to the sink is recorded with the
+// ticker time of the step that produced it, and the WAV below is those buffers summed at their
+// handover times - an immediate-start model. The real AudioSink (src/audioSink.js) does not
+// start buffers on handover: it queues them on the audio clock (`next_start_time`, a 0.05-0.5 s
+// lead window, dropping a buffer instead of overlapping when the queue runs ahead), so
+// consecutive buffers never overlap there. The overlap metric below therefore describes the
+// beeper's production against the ticker pacing under the immediate-start model, not the literal
+// sink output. The metrics printed are the ones used in the sound work (CODE_REVIEW.md,
+// P3.10/P3.11): frames per second, instructions per frame, note frequencies, overlap, level and
+// how much of the audio actually sounds.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -116,7 +120,7 @@ cpu.execute = (opcode) => {
 
 const profile = new ComputerProfile({
   settings: { tape: { is_connected: false }, dnd: { is_connected: false } },
-  profile: config.profile,
+  profile: config.computer.profile,
   config,
   beeper,
   keyboard,
@@ -170,8 +174,9 @@ while (ticker.now() < SECONDS * 1000) {
 const wall = ticker.now() / 1000;
 const wall_samples = Math.ceil(wall * RATE);
 
-// What the sink outputs: every buffer starts as soon as it is handed over, so buffer n
-// contributes from plays[n].at onwards, and overlaps are summed as the graph sums them.
+// The immediate-start mix modeled in the header: every buffer starts as soon as it is handed
+// over, so buffer n contributes from plays[n].at onwards, and overlaps are summed as the
+// graph sums them. (The real sink schedules on the audio clock and cannot overlap.)
 const mixed = new Float32Array(wall_samples + RATE);
 const active = new Float32Array(wall_samples + RATE);
 let audio_seconds = 0;
